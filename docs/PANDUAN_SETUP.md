@@ -12,7 +12,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 
 - **ESP32** menjalankan seluruh logika jadwal & alarm secara lokal (tetap berbunyi walau WiFi mati), menyinkronkan jadwal secara *real-time* lewat Firebase, dan mengirim status + riwayat minum obat.
 - **Firebase (Spark / Gratis)** menyediakan **Authentication (Email/Password)** dan **Realtime Database**. Tidak memakai Cloud Functions (paket Blaze).
-- **Aplikasi Flutter** menampilkan status 3 sekat *real-time*, mengatur jadwal, mencatat riwayat & statistik kepatuhan, serta memunculkan notifikasi lokal.
+- **Aplikasi Flutter** menampilkan status 3 sekat *real-time*, mengatur jadwal, diamkan buzzer jarak jauh, beralih tema Terang/Gelap (`Plus Jakarta Sans`), mencatat riwayat & statistik kepatuhan deterministik, serta memunculkan notifikasi lokal.
 
 ### Prasyarat
 - **Akun Google** untuk masuk ke [Firebase Console](https://console.firebase.google.com/).
@@ -33,16 +33,18 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 3. **Google Analytics**: boleh dimatikan (tidak wajib) agar pembuatan proyek lebih cepat, lalu klik **Create project**.
 4. Pastikan paket proyek tetap **Spark (Gratis)**.
 
-### 1.2 Aktifkan Authentication & Buat Akun Perangkat ESP32
+### 1.2 Aktifkan Authentication (Email/Password & Google) & Buat Akun Perangkat ESP32
 1. Di menu kiri Firebase Console, buka **Build → Authentication** → klik **Get started**.
-2. Pada tab **Sign-in method**, pilih **Email/Password** → aktifkan **Enable** (biarkan *Email link* mati) → klik **Save**.
+2. Pada tab **Sign-in method**, aktifkan dua penyedia berikut:
+   - **Email/Password** → aktifkan **Enable** (biarkan *Email link* mati) → klik **Save**.
+   - **Google** → aktifkan **Enable**, pilih *Project support email*, lalu klik **Save**.
 3. Pindah ke tab **Users** → klik **Add user** untuk membuat akun khusus perangkat ESP32:
    - **Email**: mis. `perangkat@medimind.id`
    - **Password**: buat kata sandi kuat (minimal 6 karakter) dan **catat**.
    - Klik **Add user**.
-4. Pada daftar **Users**, salin **User UID** milik akun `perangkat@medimind.id` (contoh: `xYz123AbC456...`). UID ini akan dipakai di Security Rules agar ESP32 boleh menulis status/riwayat ke database.
+4. Pada daftar **Users**, salin **User UID** milik akun `perangkat@medimind.id`. UID ini akan dipakai di Security Rules agar ESP32 boleh menulis status/riwayat ke database.
 
-> **Catatan:** Akun keluarga (untuk login di HP) **tidak perlu** dibuat manual di sini — keluarga bisa langsung mendaftar lewat layar **Daftar** di aplikasi Flutter.
+> **Catatan:** Akun keluarga (untuk login di HP via Email atau Google) **tidak perlu** dibuat manual di sini — keluarga bisa langsung masuk dengan Google atau mendaftar lewat layar **Daftar** di aplikasi Flutter.
 
 ### 1.3 Buat Realtime Database (Region Singapore)
 1. Di menu kiri, buka **Build → Realtime Database** → klik **Create Database**.
@@ -51,7 +53,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 4. Setelah database terbuat, catat **Database URL** di bagian atas halaman Data (contoh: `https://medimind-iot-default-rtdb.asia-southeast1.firebasedatabase.app`).
 
 ### 1.4 Pasang Security Rules
-1. Buka file [database.rules.json](file:///C:/Users/mutaq/Documents/medimind/firebase/database.rules.json) di repo ini.
+1. Buka file [`firebase/database.rules.json`](../firebase/database.rules.json) di repo ini.
 2. Salin seluruh isinya, lalu ganti **`GANTI_DENGAN_UID_PERANGKAT`** dengan **User UID** milik akun ESP32 dari langkah 1.2 (pastikan tanda kutip tunggal `'...'` tetap ada).
 3. Di Firebase Console → **Realtime Database → tab Rules**, hapus isi rules lama, tempel rules yang sudah diisi UID perangkat, lalu klik **Publish**.
 
@@ -77,7 +79,7 @@ Firmware versi aplikasi Flutter + Firebase berada di folder `firmware/MediMind/`
 | MC-38 Pagi / Siang / Malam | `32` / `33` / `25` | `INPUT_PULLUP`, kabel kedua ke `GND` |
 | LED Pagi / Siang / Malam | `26` / `27` / `14` | Lewat resistor `220 Ω` ke `GND` |
 | Buzzer aktif | `13` | `(+)` ke `GPIO 13`, `(-)` ke `GND` |
-| Push button | `12` | `INPUT_PULLUP`, tombol ke `GND` saja (**jangan** diberi pull-up eksternal ke `3V3` agar tidak mengganggu boot) |
+| Push button | `12` | `INPUT_PULLUP`, tombol ke `GND` saja (**jangan** diberi pull-up eksternal ke `3V3` agar tidak mengganggu boot). Tekan singkat = diamkan buzzer; tahan `3–7 dtk` lalu lepas = unpair kotak; tahan `>= 8 dtk` = reset WiFi |
 | Daya | Port USB ESP32 | Adaptor `5V 2A` |
 
 ### 2.2 Install Board & Library di Arduino IDE
@@ -91,7 +93,7 @@ Firmware versi aplikasi Flutter + Firebase berada di folder `firmware/MediMind/`
 
 ### 2.3 Isi Kredensial di `secrets.h`
 1. Buka folder `firmware/MediMind/`.
-2. Salin file [secrets.example.h](file:///C:/Users/mutaq/Documents/medimind/firmware/MediMind/secrets.example.h) dan beri nama **`secrets.h`** di folder yang sama.
+2. Salin file [`secrets.example.h`](../firmware/MediMind/secrets.example.h) dan beri nama **`secrets.h`** di folder yang sama.
 3. Isi ke-4 nilainya sesuai data dari Langkah 1:
    ```cpp
    #define FIREBASE_API_KEY       "AIzaSy..."
@@ -99,10 +101,10 @@ Firmware versi aplikasi Flutter + Firebase berada di folder `firmware/MediMind/`
    #define FIREBASE_DEVICE_EMAIL    "perangkat@medimind.id"
    #define FIREBASE_DEVICE_PASSWORD "password_perangkat_anda"
    ```
-   *(File `secrets.h` otomatis diabaikan oleh [`.gitignore`](file:///C:/Users/mutaq/Documents/medimind/.gitignore) agar tidak ikut ter-commit ke Git.)*
+   *(File `secrets.h` otomatis diabaikan oleh [`.gitignore`](../.gitignore) agar tidak ikut ter-commit ke Git.)*
 
 ### 2.4 Upload Firmware & Sambungkan WiFi Kotak
-1. Buka [MediMind.ino](file:///C:/Users/mutaq/Documents/medimind/firmware/MediMind/MediMind.ino) di Arduino IDE.
+1. Buka [`MediMind.ino`](../firmware/MediMind/MediMind.ino) di Arduino IDE.
 2. Pilih **Port** COM ESP32, lalu klik **Upload**.
 3. Buka **Serial Monitor** dengan baud rate **`115200`**.
 4. Saat pertama kali menyala tanpa WiFi tersimpan, ESP32 akan membuka hotspot **`MediMind-Setup`** (tampil juga di OLED):
@@ -137,41 +139,18 @@ Aplikasi Flutter saat ini otomatis berjalan dalam **Mode Demo Lokal** jika Fireb
    - Pilih proyek Firebase yang dibuat di Langkah 1 (`medimind-iot`).
    - Pilih platform **`android`** dan **`web`** (gunakan spasi untuk memilih, Enter untuk lanjut).
    - Perintah ini otomatis membuat `app/lib/firebase_options.dart` dan `app/android/app/google-services.json`.
-4. Buka [main.dart](file:///C:/Users/mutaq/Documents/medimind/app/lib/main.dart), tambahkan import `firebase_options.dart`, lalu ubah baris `Firebase.initializeApp()` menjadi:
-   ```dart
-   import 'firebase_options.dart';
-   ```
-   dan di dalam `main()`:
-   ```dart
-   try {
-     await Firebase.initializeApp(
-       options: DefaultFirebaseOptions.currentPlatform,
-     );
-     firebaseSiap = true;
-   } catch (_) {
-     firebaseSiap = false;
-   }
-   ```
-   *(Jika ingin mengetes di Chrome/Web juga, hapus kondisi `if (!kIsWeb)` di sekitar blok `try` tersebut karena `DefaultFirebaseOptions.currentPlatform` sudah mendukung Web.)*
+4. Buka [`app/lib/main.dart`](../app/lib/main.dart) dan pastikan `DefaultFirebaseOptions.currentPlatform` dipakai saat `Firebase.initializeApp(...)` serta `googleServerClientId` diisi Web Client ID (`client_type: 3`) dari `google-services.json` agar tombol **Masuk dengan Google** berfungsi di Android.
 
 ### Cara B: Setup Manual Khusus Android (Tanpa CLI)
 Jika tidak ingin menginstall Node/CLI:
 1. Di Firebase Console → **Project settings → Your apps**, klik ikon **Android**.
-2. Isi **Android package name** tepat sama dengan `applicationId` di [build.gradle.kts](file:///C:/Users/mutaq/Documents/medimind/app/android/app/build.gradle.kts):
+2. Isi **Android package name** tepat sama dengan `applicationId` di [`build.gradle.kts`](../app/android/app/build.gradle.kts):
    ```text
    com.medimind.medimind
    ```
-3. Unduh file **`google-services.json`**, lalu simpan ke:
-   `C:\Users\mutaq\Documents\medimind\app\android\app\google-services.json`
-4. Tambahkan plugin Google Services di dua file Gradle berikut:
-   - Di [settings.gradle.kts](file:///C:/Users/mutaq/Documents/medimind/app/android/settings.gradle.kts), di dalam blok `plugins { ... }`:
-     ```kotlin
-     id("com.google.gms.google-services") version "4.4.2" apply false
-     ```
-   - Di [build.gradle.kts](file:///C:/Users/mutaq/Documents/medimind/app/android/app/build.gradle.kts), di dalam blok `plugins { ... }`:
-     ```kotlin
-     id("com.google.gms.google-services")
-     ```
+3. Daftarkan **SHA-1** dan **SHA-256** keystore debug/release (`keytool -list -v`) pada aplikasi Android di Firebase Console agar login Google tidak ditolak.
+4. Unduh file **`google-services.json`**, lalu simpan ke `app/android/app/google-services.json`.
+5. Pastikan plugin Google Services terpasang di [`settings.gradle.kts`](../app/android/settings.gradle.kts) (`id("com.google.gms.google-services") ... apply false`) dan [`build.gradle.kts`](../app/android/app/build.gradle.kts) (`id("com.google.gms.google-services")`).
 
 ---
 
@@ -195,17 +174,21 @@ Jika tidak ingin menginstall Node/CLI:
    Hasil APK berada di `app\build\app\outputs\flutter-apk\app-release.apk`.
 
 ### 4.2 Checklist Uji Coba End-to-End
-1. **Daftar & Login**: buka aplikasi → pilih tab **Daftar** → isi nama, email, dan kata sandi → pastikan masuk ke layar **Tambah Kotak** (dan badge *Demo* sudah hilang).
+1. **Daftar / Login**: buka aplikasi → masuk dengan **Google** atau daftar/login via **Email & Kata Sandi** → pastikan masuk ke layar **Tambah Kotak** (dan badge *Demo* sudah hilang).
 2. **Pairing Kotak**: ketik **ID Kotak** (`MM-XXXXXX`) dan **Kode Pairing 6 angka** yang tampil di OLED ESP32 → tekan **Hubungkan Kotak**. Pastikan:
-   - Aplikasi langsung masuk ke **Dashboard** dan status kotak tampil **Online**.
+   - Aplikasi langsung masuk ke **Beranda** dan status kotak tampil **Online**.
    - Layar OLED ESP32 otomatis berganti dari layar pairing ke tampilan jam + status 3 sekat (`PAGI`, `SIANG`, `MALAM`).
 3. **Ubah Jadwal Realtime**: buka tab **Jadwal** → ubah jam salah satu sekat ke 1–2 menit dari jam sekarang → tekan **Simpan Jadwal**. Pastikan di Serial Monitor & OLED ESP32 jam jadwal langsung berubah.
-4. **Uji Alarm, Tombol Mute, & Sensor MC-38**:
-   - Tunggu jam jadwal tiba → status di Dashboard berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, dan buzzer berbunyi.
-   - Tekan sebentar **push button (GPIO 12)** → buzzer diam, LED tetap berkedip.
+4. **Uji Alarm, Tombol Diamkan Buzzer, & Sensor MC-38**:
+   - Tunggu jam jadwal tiba → status di Beranda berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi, dan kartu **Kontrol Buzzer** di Beranda menyala aktif.
+   - Tekan tombol **Diamkan Buzzer** di Beranda HP (atau tekan singkat **push button GPIO 12**) → buzzer diam, LED tetap berkedip.
    - Buka tutup sekat (jauhkan magnet dari sensor **MC-38**) → status berubah ke **`Tepat waktu`** (≤ 10 menit) atau **`Terlambat`** (10–30 menit), dan entri baru muncul di tab **Riwayat**.
-5. **Uji Statistik Kepatuhan**: buka tab **Statistik** → pastikan angka kepatuhan, tepat waktu, grafik batang per sekat, dan streak terhitung dari data `riwayat`.
-6. **Uji Mode Offline**: matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, tetapi alarm jam berikutnya tetap berbunyi normal.
+5. **Uji Statistik Kepatuhan & Pengalih Tema**:
+   - Buka tab **Statistik** → pastikan angka kepatuhan, tepat waktu, grafik batang per sekat, dan streak terhitung dari data `riwayat`.
+   - Coba ikon bulan/matahari di kanan atas Beranda atau pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan Aplikasi**.
+6. **Uji Mode Offline & Unpair**:
+   - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), dan alarm jam berikutnya tetap berbunyi normal tanpa memicu ulang alarm sekat yang sudah selesai.
+   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas.
 
 ---
 
@@ -214,9 +197,10 @@ Jika tidak ingin menginstall Node/CLI:
 | Gejala | Penyebab Umum | Solusi |
 |---|---|---|
 | Aplikasi masih menampilkan banner **"Mode Demo Lokal"** | `google-services.json` belum ada atau `DefaultFirebaseOptions.currentPlatform` belum dipanggil | Ulangi Langkah 3, lalu jalankan `flutter clean` dan `flutter run`. |
-| Serial Monitor / aplikasi muncul **`PERMISSION_DENIED`** | Security Rules belum dipublish atau UID akun ESP32 salah | Pastikan UID di [database.rules.json](file:///C:/Users/mutaq/Documents/medimind/firebase/database.rules.json) sama persis dengan UID di **Authentication → Users** dan klik **Publish**. |
-| Aplikasi tidak bisa baca/tulis RTDB walau sudah login | Realtime Database dibuat *setelah* `flutterfire configure`, atau region bukan `us-central1` sehingga `databaseURL` kosong | Pastikan `databaseURL` di `firebase_options.dart` (atau `google-services.json` → `firebase_url`) berisi URL `https://...asia-southeast1.firebasedatabase.app`. |
+| Serial Monitor / aplikasi muncul **`PERMISSION_DENIED`** | Security Rules belum dipublish atau UID akun ESP32 salah | Pastikan UID di [`database.rules.json`](../firebase/database.rules.json) sama persis dengan UID di **Authentication → Users** dan klik **Publish**. |
+| Aplikasi tidak bisa baca/tulis RTDB walau sudah login | Realtime Database dibuat *setelah* `flutterfire configure` sehingga `databaseURL` kosong | Pastikan `databaseURL` di `firebase_options.dart` (atau `google-services.json` → `firebase_url`) terisi lengkap. |
 | OLED gelap atau Serial Monitor: `OLED tidak terdeteksi` | Kabel SDA/SCL terbalik atau bukan ke GPIO 21/22 | Cek `SDA -> GPIO 21`, `SCL -> GPIO 22`, `VCC -> 3V3`, `GND -> GND`. |
-| Sensor MC-38 selalu terbaca terbuka atau tertutup terus (terbalik) | Tipe modul reed switch berbeda (NO vs NC) | Di [MediMind.ino](file:///C:/Users/mutaq/Documents/medimind/firmware/MediMind/MediMind.ino) baris `cekSemua()`, ubah `== HIGH` menjadi `== LOW` jika tipe sensor Anda NO. |
+| Sensor MC-38 selalu terbaca terbuka atau tertutup terus (terbalik) | Tipe modul reed switch berbeda (NO vs NC) | Di [`MediMind.ino`](../firmware/MediMind/MediMind.ino) fungsi `cekSemua()`, ubah `== HIGH` menjadi `== LOW` jika tipe sensor Anda NO. |
 | ESP32 gagal boot/upload saat tombol terhubung | Pin `GPIO 12` tertarik ke `HIGH` saat booting | Pastikan push button hanya menghubungkan `GPIO 12` ke `GND` (tanpa resistor pull-up ke `3V3`) dan jangan ditekan saat menyalakan/upload. |
-| Ingin mengganti jaringan WiFi yang tersimpan di ESP32 | Kredensial WiFi lama tersimpan di flash | Tekan dan **tahan push button (GPIO 12) selama ≥ 5 detik** sampai OLED menulis `Reset WiFi...`, lalu sambung ulang ke hotspot `MediMind-Setup`. |
+| Alat masih ter-pair setelah aplikasi di HP dihapus | Data `owner` masih tersimpan di Firebase RTDB | Login kembali lalu **Setelan → Lepas Kotak Ini**, atau tahan **push button (GPIO 12) selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas. |
+| Ingin mengganti jaringan WiFi yang tersimpan di ESP32 | Kredensial WiFi lama tersimpan di flash | Tekan dan **tahan push button (GPIO 12) selama ≥ 8 detik** sampai OLED menulis `Reset WiFi...`, lalu sambung ulang ke hotspot `MediMind-Setup`. |
