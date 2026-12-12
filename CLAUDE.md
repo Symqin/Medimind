@@ -1,0 +1,138 @@
+# MediMind — Kotak Obat Pintar
+
+Proyek kelompok mata kuliah **Sistem Benam** (UIN Syarif Hidayatullah Jakarta).
+MediMind adalah kotak obat 3 sekat (pagi, siang, malam) berbasis ESP32 yang membunyikan alarm saat jam minum obat,
+mendeteksi kapan sekat dibuka, lalu mengirim status dan riwayat ke aplikasi Flutter milik keluarga lewat Firebase.
+
+Bahasa: teks UI aplikasi, pesan Serial, dan komentar kode memakai **Bahasa Indonesia**. Nama variabel boleh Indonesia
+(mengikuti kode yang sudah ada: `jadwal`, `status`, `cekSemua`), istilah teknis tetap Inggris.
+
+## Arsitektur
+
+```
+Kotak MediMind (ESP32)  <->  Firebase (Auth + Realtime Database)  <->  Aplikasi Flutter (HP keluarga)
+```
+
+- **Firmware ESP32**: seluruh logika alarm berjalan di alat, jadi alat tetap bekerja walau WiFi mati.
+- **Firebase paket Spark (gratis)**: Authentication (email + password) dan Realtime Database. Tidak memakai
+  Cloud Functions (butuh paket Blaze).
+- **Aplikasi Flutter**: login, pairing kotak, dashboard, jadwal, riwayat, statistik kepatuhan, pengaturan.
+- Proyek sebelumnya memakai Blynk IoT. **Blynk sudah tidak dipakai**; jangan menambah kode atau dependensi Blynk.
+
+## Struktur repo (rencana)
+
+```
+firmware/MediMind/MediMind.ino    # firmware ESP32 (Arduino IDE / PlatformIO)
+firmware/Tes_MC38/Tes_MC38.ino    # sketch uji sensor MC-38
+app/                              # proyek Flutter
+firebase/database.rules.json      # security rules Realtime Database
+docs/                             # proposal, dokumen rancangan teknis, gambar teknik
+```
+
+## Hardware (sudah final, jangan diubah tanpa diskusi)
+
+| Komponen | Pin ESP32 | Catatan |
+|---|---|---|
+| OLED 0,96" SSD1306 I2C (0x3C) | SDA 21, SCL 22 | VCC 3V3 |
+| RTC DS3231 modul HW-084 (0x68) | SDA 21, SCL 22 | berbagi jalur I2C dengan OLED |
+| MC-38 pagi / siang / malam | 32 / 33 / 25 | `INPUT_PULLUP`, kabel kedua ke GND |
+| LED pagi / siang / malam | 26 / 27 / 14 | lewat resistor 220 Ω |
+| Buzzer aktif | 13 | |
+| Push button | 12 | `INPUT_PULLUP` (tombol ke GND saja, jangan diberi pull-up eksternal ke 3V3 agar tidak mengganggu boot), mendiamkan buzzer |
+| Daya | USB | adaptor 5V 2A |
+
+- MC-38: magnet dekat (tutup tertutup) = `LOW`, tutup dibuka = `HIGH`. Jika ternyata tipe NO, balik pembandingnya.
+- Maket: PVC foam 5 mm, ukuran luar 210 × 140 × 93 mm, tutup akrilik 3 mm dengan engsel akrilik 25 × 33 × 3 mm.
+  Detail di dokumen rancangan teknis (`docs/`).
+
+## Aturan status (inti logika, harus sama di firmware dan aplikasi)
+
+| Status | Kondisi |
+|---|---|
+| `Menunggu` | belum jam minum |
+| `Waktunya minum` | jam minum tiba sampai 30 menit setelahnya; LED berkedip + buzzer |
+| `Tepat waktu` | dibuka ≤ 10 menit setelah jadwal, atau ≤ 30 menit sebelum jadwal |
+| `Terlambat` | dibuka 10–30 menit setelah jadwal |
+| `Terlewat` | tidak dibuka sampai 30 menit setelah jadwal |
+
+Konstanta firmware: `BATAS_AWAL = 1800`, `BATAS_TEPAT = 600`, `BATAS_TERLEWAT = 1800` (detik).
+Semua status kembali `Menunggu` setiap pukul 00:00 (WIB, UTC+7).
+
+## Firmware ESP32
+
+- Board: **ESP32 Dev Module**. Library: `FirebaseClient` (Mobizt), `WiFiManager` (tzapu), `RTClib` (Adafruit),
+  `Adafruit SSD1306`, `Adafruit GFX Library`. `Preferences`, `WiFi`, `Wire` bawaan paket ESP32.
+- **Tanpa `delay()` di loop**: semua tugas berjalan dengan timer non-blocking
+  (`cekSemua` 500 ms, LED/buzzer 100 ms, tombol 30 ms, OLED 1 s, koneksi 30 s, sinkron NTP 6 jam).
+- Jadwal disimpan di flash (`Preferences`, key `j0`–`j2`) supaya tetap ada setelah mati listrik.
+- WiFi tidak ditulis di kode: saat belum terkonfigurasi, ESP32 membuka hotspot `MediMind-Setup` (WiFiManager).
+- ID kotak dibuat dari chip ID ESP32, format `MM-XXXXXX`. Saat belum punya pemilik, OLED menampilkan ID
+  dan kode pairing 6 angka.
+- Jadwal dibaca dari Firebase dengan stream; status dan riwayat ditulis ke Firebase.
+- Jangan pernah meng-commit kredensial (API key, email/password akun perangkat, password WiFi). Taruh di
+  `secrets.h` yang masuk `.gitignore`.
+
+## Struktur data Realtime Database
+
+```
+devices/{idKotak}
+  owner: uid | null
+  pairCode: "482915"            # dihapus setelah pairing berhasil
+  online: bool
+  lastSeen: unix timestamp
+  muteBuzzer: bool              # perintah mute buzzer dari HP (di-reset ESP32)
+  jadwal:  { pagi: "07:00", siang: "12:00", malam: "19:00" }   # format "HH:MM"
+  status:  { pagi, siang, malam }                               # salah satu teks status di atas
+  riwayat/{pushId}: { sekat, tanggal: "YYYY-MM-DD", jam: "HH:MM", hasil, selisih }
+users/{uid}
+  nama
+  devices: { idKotak: true }
+```
+
+- `hasil`: `tepat` | `terlambat` | `terlewat`.
+- `selisih`: menit dari jadwal ke jam dibuka (boleh negatif jika diminum lebih awal); kosong/null untuk `terlewat`.
+- Security rules: hanya `owner` yang boleh membaca/menulis `devices/{id}`; pengguna hanya boleh menulis
+  `users/{uid}` miliknya; klaim kotak hanya boleh jika `owner` masih kosong dan `pairCode` cocok.
+
+## Aplikasi Flutter
+
+Package utama: `firebase_core`, `firebase_auth`, `firebase_database`, `google_sign_in`, `fl_chart`, `flutter_local_notifications`.
+
+Layar (7):
+1. Login dan daftar (email + password, atau akun Google)
+2. Tambah kotak (ketik ID + kode pairing 6 angka)
+3. Dashboard (status 3 sekat realtime, online/offline, terakhir dibuka, tombol Diamkan Buzzer saat alarm)
+4. Atur jadwal (time picker per sekat, ditulis ke `devices/{id}/jadwal`)
+5. Riwayat (per hari)
+6. Statistik kepatuhan
+7. Pengaturan (profil, lepas pairing, keluar)
+
+Notifikasi: **notifikasi lokal** saat status berubah ke `Waktunya minum` atau `Terlewat`
+(hanya muncul selama aplikasi berjalan, termasuk di latar belakang).
+
+### Statistik kepatuhan (bukan AI)
+
+Dihitung di aplikasi dari `riwayat`, rentang mingguan atau bulanan:
+- Kepatuhan (%) = (tepat + terlambat) ÷ total jadwal × 100
+- Tepat waktu (%) = tepat ÷ total jadwal × 100
+- Jumlah dosis terlewat
+- Rata-rata keterlambatan (menit) dari `selisih` > 0
+- Kepatuhan per sekat (pagi, siang, malam)
+- Streak: hari berturut-turut tanpa `terlewat`
+
+Fitur ini disebut "statistik kepatuhan", **bukan AI**.
+
+## Di luar cakupan (pengembangan lanjutan, jangan dikerjakan kecuali diminta)
+
+- Notifikasi saat aplikasi ditutup (Cloud Functions + FCM, paket Blaze)
+- Pairing dengan scan QR
+- Berbagi akses ke anggota keluarga atau perawat
+- Setup WiFi lewat Bluetooth, update firmware OTA
+- Kunci rahasia per kotak, kepatuhan UU PDP untuk produk komersial
+- Ringkasan atau prediksi kepatuhan berbasis AI
+
+## Catatan kerja
+
+- Ini proyek kuliah dengan waktu terbatas: utamakan solusi sederhana yang bisa didemokan, bukan arsitektur produksi.
+- Kode belum pernah di-compile di lingkungan ini; selalu uji di board asli dan perhatikan Serial Monitor (115200).
+- Saat mengubah aturan status, struktur data, atau pin, perbarui file ini dan dokumen di `docs/` bersamaan.

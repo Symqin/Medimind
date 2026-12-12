@@ -1,0 +1,19 @@
+# Kredensial perangkat keras & Firebase (jangan di-commit)
+firmware/MediMind/secrets.h
+app/android/app/google-services.json
+app/ios/Runner/GoogleService-Info.plist
+app/lib/firebase_options.dart
+
+# Build & tool artifacts
+.pio/
+*.bin
+*.elf
+.DS_Store
+Thumbs.db
+
+# Legacy Blynk test sketch (berisi token & password WiFi lokal)
+9b5fa109-MediMind/
+
+# Tooling lokal
+.gemini/
+.impeccable/
