@@ -58,7 +58,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 3. Di Firebase Console → **Realtime Database → tab Rules**, hapus isi rules lama, tempel rules yang sudah diisi UID perangkat, lalu klik **Publish**.
 
 Penjelasan singkat rules:
-- `users/$uid`: hanya pemilik akun (`auth.uid == $uid`) yang boleh baca/tulis profil, daftar kotak, dan `jadwal` pribadinya; khusus sub-node `users/$uid/riwayat`, akun perangkat ESP32 juga diizinkan menulis agar log dosis tersimpan terpisah per akun keluarga (`{YYYY-MM-DD}_{sekat}`).
+- `users/$uid`: hanya pemilik akun (`auth.uid == $uid`) yang boleh baca/tulis profil, daftar kotak, dan `jadwal` pribadinya; khusus sub-node `users/$uid/riwayat`, akun perangkat ESP32 juga diizinkan membaca dan menulis agar log dosis tersimpan terpisah per akun keluarga (`{YYYY-MM-DD}_{sekat}`) dan status harian otomatis pulih saat ESP32 menyala/flash ulang.
 - `devices/$deviceId`: akun perangkat ESP32 dan `owner` kotak boleh baca/tulis; pengguna lain yang sudah login hanya boleh membaca & mengklaim kotak jika `owner` masih kosong dan `pairCode` ada.
 
 ### 1.5 Catat Web API Key
@@ -188,7 +188,7 @@ Jika tidak ingin menginstall Node/CLI:
    - Coba ikon bulan/matahari di kanan atas Beranda atau pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan Aplikasi**.
 6. **Uji Mode Offline, Deteksi Offline Otomatis, & Unpair**:
    - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), alarm jam berikutnya tetap berbunyi normal, dan jika dosis diminum saat offline, riwayat disimpan di antrean flash 3 slot (`rqP0..2`) lalu otomatis terkirim ke Firebase begitu WiFi kembali menyala. Di HP, badge kotak otomatis berubah ke **Offline** setelah `> 90 detik` tanpa detak jantung `lastSeen`.
-   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (aplikasi di HP otomatis kembali ke layar Tambah Kotak).
+   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (seluruh LED & buzzer langsung mati total di layar `PAIRING KOTAK`, dan aplikasi di HP otomatis kembali ke layar Tambah Kotak).
 
 ---
 

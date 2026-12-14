@@ -12,13 +12,13 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 
 ### Perangkat Keras Kotak Obat ([`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino))
 - **3 Sekat Harian (`Pagi`, `Siang`, `Malam`)** dengan jadwal default `07:00`, `12:00`, `19:00` WIB yang dapat diubah *real-time* dari HP dan tersimpan terpisah per akun keluarga.
-- **Offline-First, Tahan Mati Listrik, & Antrean Riwayat Offline:** logika jadwal berjalan lokal pada **RTC DS3231** + persistensi status harian (`s0`–`s2`, `stTgl`) dan `ownerUid` di flash **`Preferences`**; pemulihan status dari server saat boot/flash (`pulihkanStatusDariServer()`); validasi kepercayaan waktu (`waktuTerpercaya()`) agar RTC tidak tergeser sebelum NTP sinkron; serta **antrean riwayat offline 3 slot** (`rqP0..2` / `rqB0..2`) agar dosis yang diminum saat WiFi mati otomatis terkirim begitu online.
+- **Offline-First, Sinkronisasi Boot Otomatis, & Antrean Riwayat Offline:** logika jadwal berjalan lokal pada **RTC DS3231** + persistensi status harian (`s0`–`s2`, `stTgl`) dan `ownerUid` di flash **`Preferences`**. Setiap kali menyala dengan WiFi aktif, ESP32 menahan alarm sementara (OLED `sync...`, maks 15 detik) untuk menyinkronkan `owner`, `jadwal`, `status`, dan mengecek `users/{ownerUid}/riwayat/{YYYY-MM-DD}_{sekat}/hasil` sehingga status kotak & Beranda HP otomatis menyamakan diri dengan riwayat hari ini (self-heal). Saat menyala tanpa WiFi, mode offline-first langsung aktif dari flash dengan **antrean riwayat offline 3 slot** (`rqP0..2` / `rqB0..2`).
 - **Deteksi Tutup Magnetik (MC-38):** mencatat pembukaan sekat secara fisik menjadi `Tepat waktu` atau `Terlambat`, atau `Terlewat` setelah melewati batas 30 menit.
 - **Alarm Buzzer Terukur (`bip bip bip bip`):** pola `250 ms` ON / `250 ms` OFF berbasis hardware `Ticker` (tidak macet menyala terus saat sinkronisasi TLS) selama penuh jendela 30 menit hingga sekat dibuka, dimatikan manual, atau masuk `Terlewat`.
 - **Layar OLED SSD1306 (128×64):** menampilkan mode **PAIRING KOTAK** (ID `MM-XXXXXX` + kode 6 digit) sebelum terhubung, dan berganti otomatis ke tampilan jam WIB, status koneksi, serta status 3 sekat setelah pairing (tetap tampil walau menyala offline).
 - **Push Button Multi-Fungsi (GPIO 12, `INPUT_PULLUP`, debounce `>= 90 ms` anti-noise buzzer):**
   - **Tekan singkat (`< 3 dtk`):** diamkan bunyi buzzer saat alarm menyala dan sinkron dua arah ke HP (`Buzzer Sudah Diam`); LED sekat tetap berkedip sampai sekat dibuka.
-  - **Tahan `3–7 detik` lalu lepas:** **Unpair kotak** dari pemilik saat ini dan membuat kode pairing 6 angka baru **tanpa menghapus WiFi** (tersinkron otomatis ke Firebase; jika sedang offline, disinkronkan begitu online).
+  - **Tahan `3–7 detik` lalu lepas:** **Unpair kotak** dari pemilik saat ini, **langsung mematikan seluruh LED & buzzer**, dan membuat kode pairing 6 angka baru **tanpa menghapus WiFi** (tersinkron otomatis ke Firebase; jika sedang offline, disinkronkan begitu online).
   - **Tahan `>= 8 detik`:** **Reset WiFi** dan membuka portal hotspot non-blocking `MediMind-Setup` (`192.168.4.1`) via `WiFiManager` lengkap dengan umpan balik koneksi otomatis di browser HP.
 - **Mute Buzzer Dua Arah:** ESP32 memantau `devices/{id}/muteBuzzer` setiap 2 detik saat alarm aktif sekaligus menyinkronkan status mute dari tombol fisik kotak ke aplikasi HP.
 
@@ -144,9 +144,9 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
 | `flutter test` | 9/9 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
-| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.230.154 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
+| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.670 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
 | `flutter build apk --release` | Sukses — `app-release.apk` (`53.1 MB`, Android minSdk 24 / Android 7.0+) |
-| `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin tulis ESP32 pada `users/$uid/riwayat`) |
+| `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin baca/tulis ESP32 pada `users/$uid/riwayat`) |
 
 ---
 
