@@ -208,7 +208,12 @@ class PerangkatMediMind {
     this.muteBuzzer = false,
   });
 
-  factory PerangkatMediMind.fromMap(String id, Map<Object?, Object?> raw) {
+  factory PerangkatMediMind.fromMap(
+    String id,
+    Map<Object?, Object?> raw, {
+    Map<Object?, Object?>? rawRiwayatOverride,
+    bool overrideRiwayat = false,
+  }) {
     DateTime? parsedLastSeen;
     final rawLastSeen = raw['lastSeen'];
     if (rawLastSeen is int) {
@@ -221,7 +226,7 @@ class PerangkatMediMind {
       parsedLastSeen = DateTime.fromMillisecondsSinceEpoch(ms);
     }
 
-    final rawRiwayat = raw['riwayat'];
+    final rawRiwayat = overrideRiwayat ? rawRiwayatOverride : raw['riwayat'];
     final riwayatList = <EntriRiwayat>[];
     if (rawRiwayat is Map<Object?, Object?>) {
       rawRiwayat.forEach((key, value) {
@@ -231,7 +236,21 @@ class PerangkatMediMind {
       });
     }
 
+    // Urutkan kronologis terbaru dulu berdasarkan ID lalu dedup maks 1 per sekat per hari.
     riwayatList.sort((a, b) {
+      final dateCmp = b.tanggal.compareTo(a.tanggal);
+      if (dateCmp != 0) return dateCmp;
+      return b.id.compareTo(a.id);
+    });
+    final seenSlots = <String>{};
+    final uniqueRiwayat = <EntriRiwayat>[];
+    for (final item in riwayatList) {
+      final slot = '${item.tanggal}_${item.sekat.key}';
+      if (seenSlots.add(slot)) {
+        uniqueRiwayat.add(item);
+      }
+    }
+    uniqueRiwayat.sort((a, b) {
       final dateCmp = b.tanggal.compareTo(a.tanggal);
       if (dateCmp != 0) return dateCmp;
       final timeCmp = b.jam.compareTo(a.jam);
@@ -254,7 +273,7 @@ class PerangkatMediMind {
             ? raw['status'] as Map<Object?, Object?>
             : null,
       ),
-      riwayat: List.unmodifiable(riwayatList),
+      riwayat: List.unmodifiable(uniqueRiwayat),
       muteBuzzer: raw['muteBuzzer'] == true,
     );
   }
@@ -267,6 +286,14 @@ class PerangkatMediMind {
   final StatusHarian status;
   final List<EntriRiwayat> riwayat;
   final bool muteBuzzer;
+
+  /// Dianggap online hanya jika flag `online` true dan heartbeat terakhir <= 90 detik.
+  bool isOnlineSekarang({DateTime? sekarang}) {
+    if (!online || lastSeen == null) return false;
+    final ref = sekarang ?? DateTime.now();
+    final diffSec = ref.difference(lastSeen!).inSeconds;
+    return diffSec >= -120 && diffSec <= 90;
+  }
 
   /// Mengambil entri riwayat terbaru yang benar-benar dibuka (bukan terlewat).
   EntriRiwayat? get terakhirDibuka {

@@ -22,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Lepas Pairing Kotak?'),
         content: const Text(
-          'Kotak obat ini akan dilepas dari akun Anda dan perlu dipasangkan ulang dengan kode pairing jika ingin dihubungkan kembali.',
+          'Kotak obat ini akan dilepas dari akun Anda dan perlu dipasangkan ulang dengan kode pairing jika ingin dihubungkan kembali. Jadwal dan riwayat Anda tetap tersimpan di akun ini.',
         ),
         actions: [
           TextButton(
@@ -47,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Keluar dari Akun?'),
         content: const Text(
-          'Anda harus masuk kembali dengan email dan kata sandi untuk memantau kotak obat.',
+          'Anda harus masuk kembali menggunakan Email atau akun Google untuk memantau kotak obat.',
         ),
         actions: [
           TextButton(

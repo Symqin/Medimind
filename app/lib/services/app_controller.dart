@@ -30,9 +30,11 @@ class AppController extends ChangeNotifier {
   ProfilPengguna? _user;
   PerangkatMediMind? _device;
   String? _watchedDeviceId;
+  String? _watchedUserId;
   StatusHarian? _previousStatus;
   bool _isAuthReady = false;
   bool _isBusy = false;
+  bool _handlingRemoteUnpair = false;
   String? _errorMessage;
 
   ProfilPengguna? get user => _user;
@@ -53,23 +55,33 @@ class AppController extends ChangeNotifier {
     _isAuthReady = true;
     _user = user;
     final nextDeviceId = user?.primaryDeviceId;
-    if (nextDeviceId != _watchedDeviceId) {
-      _subscribeDevice(nextDeviceId);
+    final nextUserId = user?.uid;
+    if (nextDeviceId != _watchedDeviceId || nextUserId != _watchedUserId) {
+      _subscribeDevice(nextDeviceId, userId: nextUserId);
     }
     notifyListeners();
   }
 
-  void _subscribeDevice(String? deviceId) {
+  void _subscribeDevice(String? deviceId, {String? userId}) {
     _deviceSub?.cancel();
     _deviceSub = null;
     _watchedDeviceId = deviceId;
+    _watchedUserId = userId ?? _user?.uid;
     _device = null;
     _previousStatus = null;
+    _handlingRemoteUnpair = false;
 
     if (deviceId == null) return;
 
     _deviceSub = repository.watchDevice(deviceId).listen(
       (dev) {
+        if (!repository.isDemoMode &&
+            _user != null &&
+            dev != null &&
+            dev.owner != _user!.uid) {
+          _handleRemoteUnpair(deviceId);
+          return;
+        }
         final prev = _previousStatus;
         if (dev != null && prev != null) {
           for (final sekat in Sekat.values) {
@@ -87,10 +99,32 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       },
       onError: (Object err) {
+        if (!repository.isDemoMode &&
+            _user != null &&
+            err.toString().toLowerCase().contains('permission')) {
+          _handleRemoteUnpair(deviceId);
+          return;
+        }
         _errorMessage = err.toString();
         notifyListeners();
       },
     );
+  }
+
+  Future<void> _handleRemoteUnpair(String deviceId) async {
+    if (_handlingRemoteUnpair) return;
+    _handlingRemoteUnpair = true;
+    _deviceSub?.cancel();
+    _deviceSub = null;
+    _watchedDeviceId = null;
+    _device = null;
+    _previousStatus = null;
+    _errorMessage =
+        'Kotak $deviceId telah dilepas dari perangkat. Silakan hubungkan kembali jika diperlukan.';
+    notifyListeners();
+    try {
+      await repository.detachLocalDeviceLink(deviceId);
+    } catch (_) {}
   }
 
   Future<bool> login(String email, String password) =>

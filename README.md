@@ -11,22 +11,24 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 ## Fitur Utama
 
 ### Perangkat Keras Kotak Obat ([`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino))
-- **3 Sekat Harian (`Pagi`, `Siang`, `Malam`)** dengan jadwal default `07:00`, `12:00`, `19:00` WIB yang dapat diubah *real-time* dari HP.
-- **Offline-First & Tahan Mati Listrik:** logika jadwal berjalan lokal pada **RTC DS3231** + persistensi status harian di flash **`Preferences`** (`s0`–`s2`, `stTgl`), dilengkapi validasi bacaan RTC I2C (`waktuValid()`) agar putus WiFi / reboot tidak memicu ulang alarm sekat yang sudah selesai.
+- **3 Sekat Harian (`Pagi`, `Siang`, `Malam`)** dengan jadwal default `07:00`, `12:00`, `19:00` WIB yang dapat diubah *real-time* dari HP dan tersimpan terpisah per akun keluarga.
+- **Offline-First, Tahan Mati Listrik, & Antrean Riwayat Offline:** logika jadwal berjalan lokal pada **RTC DS3231** + persistensi status harian (`s0`–`s2`, `stTgl`) dan `ownerUid` di flash **`Preferences`**; pemulihan status dari server saat boot/flash (`pulihkanStatusDariServer()`); validasi kepercayaan waktu (`waktuTerpercaya()`) agar RTC tidak tergeser sebelum NTP sinkron; serta **antrean riwayat offline 3 slot** (`rqP0..2` / `rqB0..2`) agar dosis yang diminum saat WiFi mati otomatis terkirim begitu online.
 - **Deteksi Tutup Magnetik (MC-38):** mencatat pembukaan sekat secara fisik menjadi `Tepat waktu` atau `Terlambat`, atau `Terlewat` setelah melewati batas 30 menit.
-- **Layar OLED SSD1306 (128×64):** menampilkan mode **PAIRING KOTAK** (ID `MM-XXXXXX` + kode 6 digit) sebelum terhubung, dan berganti otomatis ke tampilan jam WIB, status koneksi, serta status 3 sekat setelah pairing.
-- **Push Button Multi-Fungsi (GPIO 12, `INPUT_PULLUP`):**
-  - **Tekan singkat (`< 3 dtk`):** diamkan bunyi buzzer saat alarm menyala (LED sekat tetap berkedip sampai sekat dibuka).
+- **Alarm Buzzer Terukur (`bip bip bip bip`):** pola `250 ms` ON / `250 ms` OFF berbasis hardware `Ticker` (tidak macet menyala terus saat sinkronisasi TLS) selama penuh jendela 30 menit hingga sekat dibuka, dimatikan manual, atau masuk `Terlewat`.
+- **Layar OLED SSD1306 (128×64):** menampilkan mode **PAIRING KOTAK** (ID `MM-XXXXXX` + kode 6 digit) sebelum terhubung, dan berganti otomatis ke tampilan jam WIB, status koneksi, serta status 3 sekat setelah pairing (tetap tampil walau menyala offline).
+- **Push Button Multi-Fungsi (GPIO 12, `INPUT_PULLUP`, debounce `>= 90 ms` anti-noise buzzer):**
+  - **Tekan singkat (`< 3 dtk`):** diamkan bunyi buzzer saat alarm menyala dan sinkron dua arah ke HP (`Buzzer Sudah Diam`); LED sekat tetap berkedip sampai sekat dibuka.
   - **Tahan `3–7 detik` lalu lepas:** **Unpair kotak** dari pemilik saat ini dan membuat kode pairing 6 angka baru **tanpa menghapus WiFi** (tersinkron otomatis ke Firebase; jika sedang offline, disinkronkan begitu online).
-  - **Tahan `>= 8 detik`:** **Reset WiFi** dan membuka portal hotspot `MediMind-Setup` (`192.168.4.1`) via `WiFiManager`.
-- **Mute Buzzer Jarak Jauh:** ESP32 memantau `devices/{id}/muteBuzzer` setiap 2 detik saat alarm aktif sehingga buzzer bisa dimatikan langsung dari aplikasi HP.
+  - **Tahan `>= 8 detik`:** **Reset WiFi** dan membuka portal hotspot non-blocking `MediMind-Setup` (`192.168.4.1`) via `WiFiManager` lengkap dengan umpan balik koneksi otomatis di browser HP.
+- **Mute Buzzer Dua Arah:** ESP32 memantau `devices/{id}/muteBuzzer` setiap 2 detik saat alarm aktif sekaligus menyinkronkan status mute dari tombol fisik kotak ke aplikasi HP.
 
 ### Aplikasi Mobile & Web ([`app/`](app/))
 - **Autentikasi Keluarga:** Login & Daftar dengan **Email/Password** atau **Masuk dengan Google** (menggunakan logo resmi Google 4 warna, Android Credential Manager via `google_sign_in`, dan popup di Web). Otomatis jatuh ke **Mode Demo Lokal** jika proyek belum terhubung Firebase.
-- **Pairing Aman 6 Digit:** hubungkan kotak `MM-XXXXXX` memakai kode 6 angka dari layar OLED; bisa dilepas kembali dari menu **Setelan → Lepas Kotak Ini**.
-- **Beranda (Dashboard) Real-Time:** status `Online`/`Offline`, `lastSeen`, riwayat pembukaan sekat terakhir, jadwal & badge status 3 sekat, serta kartu **Kontrol Buzzer (Diamkan Buzzer)** yang selalu terlihat di Beranda dan aktif otomatis saat ada sekat berstatus `Waktunya minum`.
-- **Atur Jadwal & Notifikasi Lokal:** ubah jadwal 24 jam WIB per sekat dan terima notifikasi lokal (`flutter_local_notifications`) ketika status berubah menjadi `Waktunya minum` atau `Terlewat`.
-- **Riwayat & Statistik Kepatuhan (Deterministik, Bukan AI):** filter per sekat, kepatuhan 7 hari / 30 hari, persentase tepat waktu, rata-rata keterlambatan, grafik batang `fl_chart`, dan perhitungan *streak*.
+- **Isolasi Jadwal & Riwayat Per Akun:** jadwal (`users/{uid}/jadwal`) dan riwayat harian (`users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`, maks 1 entri per sekat/hari, maks 3 dosis/hari) disimpan terpisah per akun keluarga. Saat ganti akun di kotak yang sama, jadwal dan status hari ini milik akun tersebut otomatis dipulihkan tanpa mencampur data akun lain.
+- **Pairing Aman 6 Digit & Auto-Unpair:** hubungkan kotak `MM-XXXXXX` memakai kode 6 angka dari layar OLED; bisa dilepas dari **Setelan → Lepas Kotak Ini** atau langsung dari tombol fisik kotak (aplikasi otomatis kembali ke layar Tambah Kotak saat kotak di-unpair dari hardware).
+- **Beranda (Dashboard) Real-Time & Deteksi Otomatis Offline:** status `Online`/`Offline` otomatis beralih ke `Offline` jika detak jantung (`lastSeen` UTC) ESP32 berhenti `> 90 detik` (disegarkan tiap 15 detik dengan toleransi selisih jam `-120 dtk`), ringkasan dosis hari ini, riwayat pembukaan terakhir, jadwal & badge status 3 sekat, serta kartu **Kontrol Buzzer** yang selalu tampil di Beranda dan menyinkronkan status `Buzzer Sudah Diam` dari kotak maupun HP.
+- **Atur Jadwal & Notifikasi Lokal:** ubah jadwal 24 jam WIB per sekat (sekat yang jamnya diubah otomatis di-reset ke `Menunggu` dan entri riwayat hari ini untuk sekat tersebut dihapus agar statistik tetap akurat 3 dosis/hari) dan terima notifikasi lokal (`flutter_local_notifications`) ketika status berubah menjadi `Waktunya minum` atau `Terlewat`.
+- **Riwayat & Statistik Kepatuhan (Deterministik, Bukan AI):** filter per sekat, kepatuhan 7 hari / 30 hari, persentase tepat waktu, rata-rata keterlambatan, grafik batang `fl_chart`, dan perhitungan *streak* terdeduplikasi maks 1 entri/sekat/hari.
 - **Tema Hangat & Pengalih Tema:** desain **Warm Linen & Deep Botanical Pine** (Terang) serta **Deep Obsidian Pine** (Gelap) dengan font **`Plus Jakarta Sans`**, tombol cepat 1-tap (ikon matahari/bulan di kanan atas Login, Tambah Kotak, dan Beranda), serta pilihan `Sistem / Terang / Gelap` di **Setelan → Tampilan Aplikasi** yang tersimpan di perangkat.
 
 ---
@@ -41,7 +43,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 | [`firebase/database.rules.json`](firebase/database.rules.json) | Security Rules Firebase Realtime Database untuk `users/$uid` dan `devices/$deviceId` |
 | [`firebase.json`](firebase.json) & [`.firebaserc`](.firebaserc) | Konfigurasi Firebase CLI |
 | [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md) | Panduan langkah demi langkah setup Firebase, ESP32, & Flutter |
-| [`docs/Dokumentasi_MediMind.pdf`](docs/Dokumentasi_MediMind.pdf) | Dokumentasi lengkap sistem (PDF, 17 halaman) |
+| [`docs/Dokumentasi_MediMind.pdf`](docs/Dokumentasi_MediMind.pdf) | Dokumentasi lengkap sistem (PDF, 18 halaman) |
 | [`docs/Dokumentasi_MediMind.docx`](docs/Dokumentasi_MediMind.docx) | Dokumentasi lengkap sistem format Microsoft Word |
 | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md), [`CLAUDE.md`](CLAUDE.md) | Dokumen konteks produk, sistem desain antarmuka, dan spesifikasi teknis proyek |
 
@@ -80,20 +82,21 @@ devices/{idKotak}                  // contoh: "MM-A1B2C3"
   owner:      "uid_pemilik" | null // null jika belum/sudah di-unpair
   pairCode:   "482915"             // 6 digit dari OLED; dihapus saat pairing berhasil
   online:     true | false
-  lastSeen:   1797068705           // unix timestamp (detik)
-  muteBuzzer: false | true         // perintah mute dari HP (di-reset ESP32 ke false)
+  lastSeen:   1797068705           // unix timestamp UTC (detik); Offline otomatis jika > 90 dtk
+  muteBuzzer: false | true         // sinkron 2 arah (HP <-> tombol fisik ESP32)
   jadwal:     { pagi: "07:00", siang: "12:00", malam: "19:00" }
-  status:     { pagi: "Menunggu", siang: "Waktunya minum", malam: "Menunggu" }
-  riwayat/{pushId}:
+  status:     { tanggal: "2026-12-14", pagi: "Menunggu", siang: "Waktunya minum", malam: "Menunggu" }
+
+users/{uid}
+  nama:    "Nama Keluarga"
+  devices: { "MM-A1B2C3": true }
+  jadwal:  { pagi: "07:00", siang: "12:00", malam: "19:00" }
+  riwayat/{YYYY-MM-DD}_{sekat}:    // maks 1 entri per sekat/hari (3 dosis/hari)
     sekat:    "pagi" | "siang" | "malam"
     tanggal:  "YYYY-MM-DD"
     jam:      "HH:MM" | "-"
     hasil:    "tepat" | "terlambat" | "terlewat"
     selisih:  4 | -5 | null        // menit relatif terhadap jadwal
-
-users/{uid}
-  nama:    "Nama Keluarga"
-  devices: { "MM-A1B2C3": true }
 ```
 
 Seluruh kredensial asli (`firmware/MediMind/secrets.h`, `app/android/app/google-services.json`, `app/lib/firebase_options.dart`) tidak disertakan di repositori dan dijaga oleh [`.gitignore`](.gitignore).
@@ -140,10 +143,10 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 | Pemeriksaan | Hasil |
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
-| `flutter test` | 4/4 unit & widget test lulus (`statistics_calculator_test.dart` & `widget_test.dart`) |
-| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.221.074 bytes (93%)` flash, `54.396 bytes (16%)` RAM |
-| `flutter build apk --release` | Sukses — `app-release.apk` (`53.0 MB`) |
-| `firebase deploy --only database` | Security Rules aktif pada proyek Firebase |
+| `flutter test` | 9/9 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
+| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.230.154 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
+| `flutter build apk --release` | Sukses — `app-release.apk` (`53.1 MB`, Android minSdk 24 / Android 7.0+) |
+| `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin tulis ESP32 pada `users/$uid/riwayat`) |
 
 ---
 

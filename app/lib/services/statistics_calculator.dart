@@ -60,7 +60,20 @@ class StatistikCalculator {
       }
     }
 
-    final totalJadwal = dalamRentang.length;
+    // Maksimal 1 entri per sekat per hari (ambil yang terbaru jika ada duplikat lama).
+    final terbaruPerSlot = <String, EntriRiwayat>{};
+    for (final item in dalamRentang) {
+      final kunci = '${item.tanggal}_${item.sekat.key}';
+      final prev = terbaruPerSlot[kunci];
+      if (prev == null ||
+          item.id.compareTo(prev.id) > 0 ||
+          (item.id == prev.id && item.jam.compareTo(prev.jam) > 0)) {
+        terbaruPerSlot[kunci] = item;
+      }
+    }
+    final entriUnik = terbaruPerSlot.values.toList();
+
+    final totalJadwal = entriUnik.length;
     if (totalJadwal == 0) {
       return StatistikKepatuhan(
         totalJadwal: 0,
@@ -85,7 +98,7 @@ class StatistikCalculator {
     final patuhPerSekat = {for (final s in Sekat.values) s: 0};
     final perTanggal = <String, List<EntriRiwayat>>{};
 
-    for (final item in dalamRentang) {
+    for (final item in entriUnik) {
       totalPerSekat[item.sekat] = (totalPerSekat[item.sekat] ?? 0) + 1;
       perTanggal.putIfAbsent(item.tanggal, () => []).add(item);
 

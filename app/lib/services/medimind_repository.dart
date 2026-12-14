@@ -36,6 +36,8 @@ abstract class MediMindRepository {
 
   Future<void> unpairDevice(String idKotak);
 
+  Future<void> detachLocalDeviceLink(String idKotak);
+
   Stream<PerangkatMediMind?> watchDevice(String idKotak);
 
   Future<void> updateJadwal(String idKotak, JadwalHarian jadwal);
@@ -225,9 +227,58 @@ class FirebaseMediMindRepository implements MediMindRepository {
       throw const MediMindException('Kode pairing 6 angka tidak sesuai.');
     }
 
+    // Pakai jadwal yang tersimpan pada akun ini (atau default bersih untuk akun baru).
+    var jadwalAkun = JadwalHarian.defaultJadwal();
+    final userJadwalRef = _db.ref('users/${user.uid}/jadwal');
+    final userJadwalSnap = await userJadwalRef.get();
+    if (userJadwalSnap.exists && userJadwalSnap.value is Map<Object?, Object?>) {
+      jadwalAkun = JadwalHarian.fromMap(
+        userJadwalSnap.value as Map<Object?, Object?>,
+      );
+    } else {
+      await userJadwalRef.set(jadwalAkun.toMap());
+    }
+
+    final hariIni = formatTanggalKey(DateTime.now());
+    final statusAkunHariIni = {
+      for (final sekat in Sekat.values) sekat: StatusSekat.menunggu,
+    };
+    final userRiwayatSnap = await _db.ref('users/${user.uid}/riwayat').get();
+    if (userRiwayatSnap.exists &&
+        userRiwayatSnap.value is Map<Object?, Object?>) {
+      final latestPerSekat = <Sekat, EntriRiwayat>{};
+      final rawMap = userRiwayatSnap.value as Map<Object?, Object?>;
+      rawMap.forEach((key, value) {
+        if (value is Map<Object?, Object?>) {
+          final entry = EntriRiwayat.fromMap(key.toString(), value);
+          if (entry.tanggal == hariIni) {
+            final prev = latestPerSekat[entry.sekat];
+            if (prev == null || entry.id.compareTo(prev.id) > 0) {
+              latestPerSekat[entry.sekat] = entry;
+            }
+          }
+        }
+      });
+      latestPerSekat.forEach((sekat, entry) {
+        statusAkunHariIni[sekat] = switch (entry.hasil) {
+          HasilRiwayat.tepat => StatusSekat.tepatWaktu,
+          HasilRiwayat.terlambat => StatusSekat.terlambat,
+          HasilRiwayat.terlewat => StatusSekat.terlewat,
+        };
+      });
+    }
+
     await deviceRef.update({
       'owner': user.uid,
       'pairCode': null,
+      'jadwal': jadwalAkun.toMap(),
+      'muteBuzzer': false,
+      'status': {
+        'tanggal': hariIni,
+        'pagi': statusAkunHariIni[Sekat.pagi]!.label,
+        'siang': statusAkunHariIni[Sekat.siang]!.label,
+        'malam': statusAkunHariIni[Sekat.malam]!.label,
+      },
     });
     await _db.ref('users/${user.uid}/devices/$cleanId').set(true);
   }
@@ -237,24 +288,150 @@ class FirebaseMediMindRepository implements MediMindRepository {
     final user = _auth.currentUser;
     if (user == null) return;
     final cleanId = idKotak.trim().toUpperCase();
-    await _db.ref('devices/$cleanId/owner').set(null);
+    try {
+      await _db.ref('devices/$cleanId/owner').set(null);
+    } catch (_) {}
+    await _db.ref('users/${user.uid}/devices/$cleanId').remove();
+  }
+
+  @override
+  Future<void> detachLocalDeviceLink(String idKotak) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    final cleanId = idKotak.trim().toUpperCase();
     await _db.ref('users/${user.uid}/devices/$cleanId').remove();
   }
 
   @override
   Stream<PerangkatMediMind?> watchDevice(String idKotak) {
+    final user = _auth.currentUser;
+    if (user == null) {
+      return Stream.value(null);
+    }
     final cleanId = idKotak.trim().toUpperCase();
-    return _db.ref('devices/$cleanId').onValue.map((event) {
-      final raw = event.snapshot.value;
-      if (raw is! Map<Object?, Object?>) return null;
-      return PerangkatMediMind.fromMap(cleanId, raw);
-    });
+    late StreamController<PerangkatMediMind?> controller;
+    StreamSubscription<DatabaseEvent>? deviceSub;
+    StreamSubscription<DatabaseEvent>? riwayatSub;
+
+    Map<Object?, Object?>? latestDeviceRaw;
+    Map<Object?, Object?>? latestRiwayatRaw;
+    var hasDevice = false;
+    var hasRiwayat = false;
+
+    void emitIfReady() {
+      if (controller.isClosed || !hasDevice) return;
+      final devRaw = latestDeviceRaw;
+      if (devRaw == null) {
+        controller.add(null);
+        return;
+      }
+      if (!hasRiwayat) return;
+      controller.add(
+        PerangkatMediMind.fromMap(
+          cleanId,
+          devRaw,
+          rawRiwayatOverride: latestRiwayatRaw,
+          overrideRiwayat: true,
+        ),
+      );
+    }
+
+    controller = StreamController<PerangkatMediMind?>(
+      onListen: () {
+        deviceSub = _db.ref('devices/$cleanId').onValue.listen(
+          (event) {
+            hasDevice = true;
+            final raw = event.snapshot.value;
+            latestDeviceRaw = raw is Map<Object?, Object?> ? raw : null;
+            emitIfReady();
+          },
+          onError: (Object err, StackTrace st) {
+            if (!controller.isClosed) {
+              controller.addError(err, st);
+            }
+          },
+        );
+        riwayatSub = _db.ref('users/${user.uid}/riwayat').onValue.listen(
+          (event) {
+            hasRiwayat = true;
+            final raw = event.snapshot.value;
+            latestRiwayatRaw = raw is Map<Object?, Object?> ? raw : null;
+            emitIfReady();
+          },
+          onError: (Object err, StackTrace st) {
+            if (!controller.isClosed) {
+              controller.addError(err, st);
+            }
+          },
+        );
+      },
+      onCancel: () async {
+        await deviceSub?.cancel();
+        await riwayatSub?.cancel();
+      },
+    );
+    return controller.stream;
   }
 
   @override
   Future<void> updateJadwal(String idKotak, JadwalHarian jadwal) async {
     final cleanId = idKotak.trim().toUpperCase();
+    JadwalHarian? oldJadwal;
+    final oldSnap = await _db.ref('devices/$cleanId/jadwal').get();
+    if (oldSnap.exists && oldSnap.value is Map<Object?, Object?>) {
+      oldJadwal = JadwalHarian.fromMap(
+        oldSnap.value as Map<Object?, Object?>,
+      );
+    }
+
+    final changedSekat = <Sekat>{};
+    for (final sekat in Sekat.values) {
+      if (oldJadwal == null || oldJadwal[sekat] != jadwal[sekat]) {
+        changedSekat.add(sekat);
+      }
+    }
+
     await _db.ref('devices/$cleanId/jadwal').set(jadwal.toMap());
+    final user = _auth.currentUser;
+    if (user != null) {
+      await _db.ref('users/${user.uid}/jadwal').set(jadwal.toMap());
+    }
+
+    if (changedSekat.isNotEmpty) {
+      final hariIni = formatTanggalKey(DateTime.now());
+      final changedKeys = changedSekat.map((s) => s.key).toSet();
+
+      // Multi-path update agar hanya sekat yang diubah yang di-reset ke Menunggu
+      final deviceUpdates = <String, Object?>{
+        'muteBuzzer': false,
+        'status/tanggal': hariIni,
+      };
+      for (final sekat in changedSekat) {
+        deviceUpdates['status/${sekat.key}'] = StatusSekat.menunggu.label;
+      }
+      await _db.ref('devices/$cleanId').update(deviceUpdates);
+
+      if (user != null) {
+        final userRiwayatRef = _db.ref('users/${user.uid}/riwayat');
+        final riwayatSnap = await userRiwayatRef.get();
+        if (riwayatSnap.exists && riwayatSnap.value is Map<Object?, Object?>) {
+          final updates = <String, Object?>{};
+          final rawMap = riwayatSnap.value as Map<Object?, Object?>;
+          rawMap.forEach((key, value) {
+            if (value is Map<Object?, Object?>) {
+              final tgl = value['tanggal']?.toString() ?? '';
+              final skt = value['sekat']?.toString() ?? '';
+              if (tgl == hariIni && changedKeys.contains(skt)) {
+                updates[key.toString()] = null;
+              }
+            }
+          });
+          if (updates.isNotEmpty) {
+            await userRiwayatRef.update(updates);
+          }
+        }
+      }
+    }
   }
 
   @override
@@ -576,6 +753,21 @@ class DemoMediMindRepository implements MediMindRepository {
   }
 
   @override
+  Future<void> detachLocalDeviceLink(String idKotak) async {
+    final user = _currentUser;
+    if (user == null) return;
+    final cleanId = idKotak.trim().toUpperCase();
+    final updatedIds = user.deviceIds.where((e) => e != cleanId).toList();
+    _currentUser = ProfilPengguna(
+      uid: user.uid,
+      nama: user.nama,
+      email: user.email,
+      deviceIds: List.unmodifiable(updatedIds),
+    );
+    _authController.add(_currentUser);
+  }
+
+  @override
   Stream<PerangkatMediMind?> watchDevice(String idKotak) async* {
     final cleanId = idKotak.trim().toUpperCase();
     final controller = _deviceControllers.putIfAbsent(
@@ -592,8 +784,24 @@ class DemoMediMindRepository implements MediMindRepository {
     final cleanId = idKotak.trim().toUpperCase();
     final dev = _devices[cleanId];
     if (dev == null) return;
+
+    final changedSekat = <Sekat>{
+      for (final sekat in Sekat.values)
+        if (dev.jadwal[sekat] != jadwal[sekat]) sekat,
+    };
+    final hariIni = formatTanggalKey(DateTime.now());
+    final updatedRiwayat = dev.riwayat
+        .where((e) => !(e.tanggal == hariIni && changedSekat.contains(e.sekat)))
+        .toList();
+    var updatedStatus = dev.status;
+    for (final sekat in changedSekat) {
+      updatedStatus = updatedStatus.copyWithSekat(sekat, StatusSekat.menunggu);
+    }
+
     _devices[cleanId] = dev.copyWith(
       jadwal: jadwal,
+      status: updatedStatus,
+      riwayat: updatedRiwayat,
       lastSeen: DateTime.now(),
     );
     _emitDevice(cleanId);

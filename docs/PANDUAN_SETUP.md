@@ -58,7 +58,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 3. Di Firebase Console → **Realtime Database → tab Rules**, hapus isi rules lama, tempel rules yang sudah diisi UID perangkat, lalu klik **Publish**.
 
 Penjelasan singkat rules:
-- `users/$uid`: hanya pemilik akun (`auth.uid == $uid`) yang boleh baca/tulis datanya.
+- `users/$uid`: hanya pemilik akun (`auth.uid == $uid`) yang boleh baca/tulis profil, daftar kotak, dan `jadwal` pribadinya; khusus sub-node `users/$uid/riwayat`, akun perangkat ESP32 juga diizinkan menulis agar log dosis tersimpan terpisah per akun keluarga (`{YYYY-MM-DD}_{sekat}`).
 - `devices/$deviceId`: akun perangkat ESP32 dan `owner` kotak boleh baca/tulis; pengguna lain yang sudah login hanya boleh membaca & mengklaim kotak jika `owner` masih kosong dan `pairCode` ada.
 
 ### 1.5 Catat Web API Key
@@ -179,16 +179,16 @@ Jika tidak ingin menginstall Node/CLI:
    - Aplikasi langsung masuk ke **Beranda** dan status kotak tampil **Online**.
    - Layar OLED ESP32 otomatis berganti dari layar pairing ke tampilan jam + status 3 sekat (`PAGI`, `SIANG`, `MALAM`).
 3. **Ubah Jadwal Realtime**: buka tab **Jadwal** → ubah jam salah satu sekat ke 1–2 menit dari jam sekarang → tekan **Simpan Jadwal**. Pastikan di Serial Monitor & OLED ESP32 jam jadwal langsung berubah.
-4. **Uji Alarm, Tombol Diamkan Buzzer, & Sensor MC-38**:
-   - Tunggu jam jadwal tiba → status di Beranda berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi, dan kartu **Kontrol Buzzer** di Beranda menyala aktif.
-   - Tekan tombol **Diamkan Buzzer** di Beranda HP (atau tekan singkat **push button GPIO 12**) → buzzer diam, LED tetap berkedip.
-   - Buka tutup sekat (jauhkan magnet dari sensor **MC-38**) → status berubah ke **`Tepat waktu`** (≤ 10 menit) atau **`Terlambat`** (10–30 menit), dan entri baru muncul di tab **Riwayat**.
+4. **Uji Alarm, Tombol Diamkan Buzzer (2 Arah), & Sensor MC-38**:
+   - Tunggu jam jadwal tiba → status di Beranda berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi `bip bip bip bip` selama jendela 30 menit, dan kartu **Kontrol Buzzer** di Beranda menyala aktif.
+   - Tekan tombol **Diamkan Buzzer** di Beranda HP (atau tekan singkat **push button GPIO 12**) → buzzer diam, tombol di HP berubah menjadi **Buzzer Sudah Diam**, dan LED tetap berkedip.
+   - Buka tutup sekat (jauhkan magnet dari sensor **MC-38**) → status berubah ke **`Tepat waktu`** (≤ 10 menit) atau **`Terlambat`** (10–30 menit), dan entri baru muncul di tab **Riwayat** (tersimpan di `users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`).
 5. **Uji Statistik Kepatuhan & Pengalih Tema**:
-   - Buka tab **Statistik** → pastikan angka kepatuhan, tepat waktu, grafik batang per sekat, dan streak terhitung dari data `riwayat`.
+   - Buka tab **Statistik** → pastikan angka kepatuhan, tepat waktu, grafik batang per sekat, dan streak terhitung dari data `riwayat` akun tersebut (maks 3 dosis/hari).
    - Coba ikon bulan/matahari di kanan atas Beranda atau pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan Aplikasi**.
-6. **Uji Mode Offline & Unpair**:
-   - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), dan alarm jam berikutnya tetap berbunyi normal tanpa memicu ulang alarm sekat yang sudah selesai.
-   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas.
+6. **Uji Mode Offline, Deteksi Offline Otomatis, & Unpair**:
+   - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), alarm jam berikutnya tetap berbunyi normal, dan jika dosis diminum saat offline, riwayat disimpan di antrean flash 3 slot (`rqP0..2`) lalu otomatis terkirim ke Firebase begitu WiFi kembali menyala. Di HP, badge kotak otomatis berubah ke **Offline** setelah `> 90 detik` tanpa detak jantung `lastSeen`.
+   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (aplikasi di HP otomatis kembali ke layar Tambah Kotak).
 
 ---
 

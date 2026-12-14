@@ -43,6 +43,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Preferences.h>
+#include <Ticker.h>
 #include <time.h>
 #include "secrets.h"
 
@@ -61,22 +62,28 @@ const long BATAS_TERLEWAT = 1800;           // > 30 menit setelah jadwal = terle
 const long ZONA_WIB       = 7L * 3600;      // UTC+7 (WIB)
 
 const unsigned long INTERVAL_CEK_SEMUA      = 500UL;
-const unsigned long INTERVAL_LED_BUZZER     = 100UL;
+const unsigned long INTERVAL_LED_BUZZER     = 50UL;
 const unsigned long INTERVAL_TOMBOL         = 30UL;
 const unsigned long INTERVAL_OLED           = 1000UL;
 const unsigned long INTERVAL_KONEKSI        = 30000UL;
 const unsigned long INTERVAL_OWNER_UNPAIRED = 5000UL;
 const unsigned long INTERVAL_OWNER_PAIRED   = 10000UL;
 const unsigned long INTERVAL_MUTE           = 2000UL;
+const unsigned long INTERVAL_RIWAYAT_QUEUE  = 1500UL;
 const unsigned long INTERVAL_NTP            = 6UL * 3600UL * 1000UL;
+const unsigned long INTERVAL_BIP_MS         = 500UL;
+const uint32_t      DURASI_BIP_MS           = 250;
 
 const unsigned long TAHAN_UNPAIR_MS         = 3000UL;
 const unsigned long TAHAN_RESET_WIFI_MS     = 8000UL;
+const unsigned long TIMEOUT_PORTAL_MS       = 180000UL;
 
 const char* NAMA[3]       = {"PAGI", "SIANG", "MALAM"};
 const char* KUNCI_DB[3]   = {"pagi", "siang", "malam"};
-const char* KUNCI_PREF[3] = {"j0", "j1", "j2"};
-const char* KUNCI_STAT[3] = {"s0", "s1", "s2"};
+const char* KUNCI_PREF[3]    = {"j0", "j1", "j2"};
+const char* KUNCI_STAT[3]    = {"s0", "s1", "s2"};
+const char* KUNCI_RQ_PATH[3] = {"rqP0", "rqP1", "rqP2"};
+const char* KUNCI_RQ_BODY[3] = {"rqB0", "rqB1", "rqB2"};
 
 enum Status { MENUNGGU, ALARM, TEPAT, TERLAMBAT, TERLEWAT };
 // Teks harus persis sama dengan CLAUDE.md dan aplikasi Flutter
@@ -92,9 +99,12 @@ bool     buzzerDiam      = false;
 
 char     idKotak[16]        = "MM-000000";
 char     kodePairing[8]     = "000000";
+String   ownerUid           = "";
 bool     sudahPairing       = false;
 bool     perluUnpair        = false;
-bool     sedangTahanTombol  = false;
+bool     adaRiwayatTertunda[3]  = {false, false, false};
+int      slotRiwayatSedangKirim = -1;
+bool     sedangTahanTombol      = false;
 unsigned long durasiTahanTombol = 0;
 
 // ---------- 4. OBJEK PERIPHERAL & FIREBASE ----------
@@ -102,6 +112,7 @@ RTC_DS3231 rtc;
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 Preferences pref;
 WiFiManager wm;
+Ticker buzzerOffTicker;
 bool rtcAda  = false;
 bool oledAda = false;
 
@@ -115,9 +126,16 @@ UserAuth userAuth(FIREBASE_API_KEY, FIREBASE_DEVICE_EMAIL, FIREBASE_DEVICE_PASSW
 FirebaseApp app;
 RealtimeDatabase Database;
 
-bool firebaseDiinisialisasi = false;
-bool streamAktif            = false;
-bool sinkronAwalSelesai     = false;
+bool firebaseDiinisialisasi    = false;
+bool streamAktif               = false;
+bool sinkronAwalSelesai        = false;
+bool streamJadwalPertamaSelesai = false;
+bool statusPulihDariFlash      = false;
+bool statusAwalTersinkron      = false;
+bool baruMasukPemilik          = false;
+bool menungguResetMute         = false;
+bool rtcPerluSinkron           = false;
+bool ntpSudahSinkron           = false;
 
 unsigned long tCekSemua  = 0;
 unsigned long tLedBuzzer = 0;
@@ -125,8 +143,13 @@ unsigned long tTombol    = 0;
 unsigned long tOled      = 0;
 unsigned long tKoneksi   = 0;
 unsigned long tOwner     = 0;
-unsigned long tMute      = 0;
-unsigned long tNtp       = 0;
+unsigned long tMute          = 0;
+unsigned long tRiwayatQueue  = 0;
+unsigned long tRiwayatMulai  = 0;
+unsigned long tNtp           = 0;
+unsigned long tBipTerakhir = 0;
+unsigned long portalMulaiMs = 0;
+unsigned long tMulaiBoot    = 0;
 
 // Deklarasi fungsi bantu
 void hasilAksiCallback(AsyncResult &aResult);
@@ -134,7 +157,11 @@ void streamJadwalCallback(AsyncResult &aResult);
 void cekOwnerCallback(AsyncResult &aResult);
 void cekMuteCallback(AsyncResult &aResult);
 void unpairCallback(AsyncResult &aResult);
+void pulihkanStatusCallback(AsyncResult &aResult);
+void resetMuteCallback(AsyncResult &aResult);
+void riwayatQueueCallback(AsyncResult &aResult);
 void tampilOled();
+void tampilPortalSetupOled(WiFiManager *myWiFiManager);
 
 // =====================================================================
 // 5. FUNGSI BANTU WAKTU & IDENTITAS
@@ -171,13 +198,33 @@ bool waktuValid(const DateTime& t) {
          t.hour() <= 23 && t.minute() <= 59 && t.second() <= 59;
 }
 
+bool waktuTerpercaya() {
+  return (rtcAda && !rtcPerluSinkron) || ntpSudahSinkron;
+}
+
+void matikanBuzzer() {
+  digitalWrite(PIN_BUZZER, LOW);
+}
+
+void setBuzzerDiam(bool diam) {
+  buzzerDiam = diam;
+  pref.putBool("bzDiam", diam);
+  if (diam) {
+    buzzerOffTicker.detach();
+    digitalWrite(PIN_BUZZER, LOW);
+  }
+}
+
 void simpanStatusPref(int i) {
   pref.putUChar(KUNCI_STAT[i], (uint8_t)status[i]);
 }
 
 void muatStatusHariIni() {
   DateTime now = sekarang();
-  if (!waktuValid(now)) return;
+  if (!waktuValid(now) || !waktuTerpercaya()) {
+    statusPulihDariFlash = false;
+    return;
+  }
   long tglKini = kodeTanggal(now);
   long tglSimpan = pref.getLong("stTgl", -1);
   hariTerakhir = now.day();
@@ -187,12 +234,16 @@ void muatStatusHariIni() {
       uint8_t raw = pref.getUChar(KUNCI_STAT[i], (uint8_t)MENUNGGU);
       status[i] = (raw <= (uint8_t)TERLEWAT) ? (Status)raw : MENUNGGU;
     }
+    buzzerDiam = pref.getBool("bzDiam", false);
+    statusPulihDariFlash = true;
   } else {
     pref.putLong("stTgl", tglKini);
     for (int i = 0; i < 3; i++) {
       status[i] = MENUNGGU;
       simpanStatusPref(i);
     }
+    setBuzzerDiam(false);
+    statusPulihDariFlash = false;
   }
 }
 
@@ -244,48 +295,191 @@ bool firebaseSiap() {
   return WiFi.status() == WL_CONNECTED && firebaseDiinisialisasi && app.ready();
 }
 
+Status statusDariTeks(const String& teks) {
+  for (int i = 0; i <= (int)TERLEWAT; i++) {
+    if (teks == TEKS_DB[i]) return (Status)i;
+  }
+  return MENUNGGU;
+}
+
 void kirimStatus(int i) {
   if (!firebaseSiap()) return;
-  String path = pathPerangkat() + "/status/" + KUNCI_DB[i];
-  Database.set<String>(clientAksi, path.c_str(), String(TEKS_DB[status[i]]), hasilAksiCallback, "setStatus");
+  DateTime now = sekarang();
+  String json = String("{\"tanggal\":\"") + formatTanggal(now) +
+                "\",\"" + KUNCI_DB[i] + "\":\"" + TEKS_DB[status[i]] + "\"}";
+  String path = pathPerangkat() + "/status";
+  Database.update<object_t>(clientAksi, path.c_str(), object_t(json.c_str()), hasilAksiCallback, "setStatus");
+}
+
+void kirimStatusDanMute(int i, bool muteVal) {
+  (void)i;
+  if (!firebaseSiap()) return;
+  DateTime now = sekarang();
+  String statusJson = String("{\"tanggal\":\"") + formatTanggal(now) +
+                      "\",\"pagi\":\"" + TEKS_DB[status[0]] +
+                      "\",\"siang\":\"" + TEKS_DB[status[1]] +
+                      "\",\"malam\":\"" + TEKS_DB[status[2]] + "\"}";
+  String json = String("{\"muteBuzzer\":") + (muteVal ? "true" : "false") +
+                ",\"status\":" + statusJson + "}";
+  AsyncResultCallback cb = muteVal ? hasilAksiCallback : resetMuteCallback;
+  Database.update<object_t>(clientAksi, pathPerangkat().c_str(), object_t(json.c_str()), cb, "setStatusMute");
+}
+
+void resetMuteCallback(AsyncResult &aResult) {
+  if (aResult.isError()) {
+    Serial.printf("Reset mute Firebase error: %s (kode %d)\n",
+                  aResult.error().message().c_str(),
+                  aResult.error().code());
+    return;
+  }
+  if (!aResult.available()) return;
+  menungguResetMute = false;
+  Serial.println("muteBuzzer tersinkron -> false");
 }
 
 void kirimSemuaStatus() {
   if (!firebaseSiap()) return;
-  String json = String("{\"pagi\":\"") + TEKS_DB[status[0]] +
+  DateTime now = sekarang();
+  String json = String("{\"tanggal\":\"") + formatTanggal(now) +
+                "\",\"pagi\":\"" + TEKS_DB[status[0]] +
                 "\",\"siang\":\"" + TEKS_DB[status[1]] +
                 "\",\"malam\":\"" + TEKS_DB[status[2]] + "\"}";
   String path = pathPerangkat() + "/status";
   Database.update<object_t>(clientAksi, path.c_str(), object_t(json.c_str()), hasilAksiCallback, "setAllStatus");
 }
 
-void kirimRiwayat(int i, const char* hasil, const String& jamText, long selisihMenit, bool adaSelisih) {
+void pulihkanStatusDariServer() {
   if (!firebaseSiap()) return;
+  String path = pathPerangkat() + "/status";
+  Database.get(clientAksi, path.c_str(), pulihkanStatusCallback, false, "getStatus");
+}
+
+void pulihkanStatusCallback(AsyncResult &aResult) {
+  if (aResult.isError()) {
+    Serial.printf("Pulihkan status error: %s\n", aResult.error().message().c_str());
+    statusAwalTersinkron = true;
+    return;
+  }
+  if (!aResult.available()) return;
+
+  RealtimeDatabaseResult &rtdb = aResult.to<RealtimeDatabaseResult>();
+  String payload = rtdb.to<String>();
   DateTime now = sekarang();
+  String tglKini = formatTanggal(now);
+  String tglServer = ekstrakNilaiJson(payload, "tanggal");
+
+  if (waktuValid(now) && tglServer == tglKini) {
+    pref.putLong("stTgl", kodeTanggal(now));
+    for (int i = 0; i < 3; i++) {
+      Status srv = statusDariTeks(ekstrakNilaiJson(payload, KUNCI_DB[i]));
+      if (baruMasukPemilik || (status[i] == MENUNGGU && srv != MENUNGGU)) {
+        if (status[i] != srv) {
+          status[i] = srv;
+          simpanStatusPref(i);
+          Serial.printf("[%s] dipulihkan dari Firebase -> %s\n", NAMA[i], TEKS_DB[srv]);
+        }
+      }
+    }
+  }
+
+  baruMasukPemilik = false;
+  statusPulihDariFlash = true;
+  statusAwalTersinkron = true;
+  kirimSemuaStatus();
+  tampilOled();
+}
+
+void bersihkanSlotRiwayat(int i) {
+  adaRiwayatTertunda[i] = false;
+  pref.putString(KUNCI_RQ_PATH[i], "");
+  pref.putString(KUNCI_RQ_BODY[i], "");
+  if (slotRiwayatSedangKirim == i) {
+    slotRiwayatSedangKirim = -1;
+  }
+}
+
+void kirimRiwayat(int i, const char* hasil, const String& jamText, long selisihMenit, bool adaSelisih) {
+  if (ownerUid.length() == 0) return;
+  DateTime now = sekarang();
+  if (!waktuValid(now)) return;
+  String tgl = formatTanggal(now);
   String selisihJson = adaSelisih ? String(selisihMenit) : String("null");
   String payload = String("{\"sekat\":\"") + KUNCI_DB[i] +
-                   "\",\"tanggal\":\"" + formatTanggal(now) +
+                   "\",\"tanggal\":\"" + tgl +
                    "\",\"jam\":\"" + jamText +
                    "\",\"hasil\":\"" + hasil +
                    "\",\"selisih\":" + selisihJson + "}";
-  String path = pathPerangkat() + "/riwayat";
-  Database.push<object_t>(clientAksi, path.c_str(), object_t(payload.c_str()), hasilAksiCallback, "pushRiwayat");
+  // Simpan ke antrean flash (offline-safe & tidak bertabrakan dengan kirimStatusDanMute)
+  String kunciSlot = tgl + "_" + KUNCI_DB[i];
+  pref.putString(KUNCI_RQ_PATH[i], kunciSlot);
+  pref.putString(KUNCI_RQ_BODY[i], payload);
+  adaRiwayatTertunda[i] = true;
+  tRiwayatQueue = millis();
+  Serial.printf("Riwayat [%s] masuk antrean sinkron (%s)\n", NAMA[i], kunciSlot.c_str());
+}
+
+void prosesAntreanRiwayat() {
+  if (slotRiwayatSedangKirim >= 0) {
+    if (millis() - tRiwayatMulai >= 15000UL) {
+      slotRiwayatSedangKirim = -1;
+    }
+    return;
+  }
+  if (!firebaseSiap() || ownerUid.length() == 0) return;
+
+  for (int i = 0; i < 3; i++) {
+    if (!adaRiwayatTertunda[i]) continue;
+    String kunciSlot = pref.getString(KUNCI_RQ_PATH[i], "");
+    String payload = pref.getString(KUNCI_RQ_BODY[i], "");
+    if (kunciSlot.length() == 0 || payload.length() == 0) {
+      bersihkanSlotRiwayat(i);
+      continue;
+    }
+    slotRiwayatSedangKirim = i;
+    tRiwayatMulai = millis();
+    String path = String("/users/") + ownerUid + "/riwayat/" + kunciSlot;
+    Database.set<object_t>(clientAksi, path.c_str(), object_t(payload.c_str()), riwayatQueueCallback, "setRiwayatQ");
+    return;
+  }
+}
+
+void riwayatQueueCallback(AsyncResult &aResult) {
+  int slot = slotRiwayatSedangKirim;
+  if (aResult.isError()) {
+    Serial.printf("Kirim antrean riwayat error: %s (kode %d)\n",
+                  aResult.error().message().c_str(),
+                  aResult.error().code());
+    slotRiwayatSedangKirim = -1;
+    return;
+  }
+  if (!aResult.available()) return;
+  if (slot >= 0 && slot < 3) {
+    Serial.printf("Riwayat [%s] tersinkron ke Firebase\n", NAMA[slot]);
+    bersihkanSlotRiwayat(slot);
+  }
+  slotRiwayatSedangKirim = -1;
+}
+
+void hapusRiwayatHariIni(int i) {
+  bersihkanSlotRiwayat(i);
+  if (!firebaseSiap() || ownerUid.length() == 0) return;
+  DateTime now = sekarang();
+  if (!waktuValid(now)) return;
+  String path = String("/users/") + ownerUid + "/riwayat/" + formatTanggal(now) + "_" + KUNCI_DB[i];
+  Database.remove(clientAksi, path.c_str(), hasilAksiCallback, "delRiwayat");
 }
 
 void kirimHeartbeat() {
   if (!firebaseSiap()) return;
   DateTime now = sekarang();
-  String json = String("{\"online\":true,\"lastSeen\":") + String((long)now.unixtime()) + "}";
+  long epochUtc = (long)now.unixtime() - ZONA_WIB;
+  String json = String("{\"online\":true,\"lastSeen\":") + String(epochUtc) + "}";
   Database.update<object_t>(clientAksi, pathPerangkat().c_str(), object_t(json.c_str()), hasilAksiCallback, "heartbeat");
 }
 
 void kirimInfoPairing() {
   if (!firebaseSiap()) return;
-  String jadwalJson = String("{\"pagi\":\"") + formatJam(jadwal[0]) +
-                      "\",\"siang\":\"" + formatJam(jadwal[1]) +
-                      "\",\"malam\":\"" + formatJam(jadwal[2]) + "\"}";
-  String json = String("{\"pairCode\":\"") + kodePairing +
-                "\",\"jadwal\":" + jadwalJson + "}";
+  String json = String("{\"pairCode\":\"") + kodePairing + "\"}";
   Database.update<object_t>(clientAksi, pathPerangkat().c_str(), object_t(json.c_str()), hasilAksiCallback, "pairInfo");
 }
 
@@ -314,8 +508,20 @@ void unpairCallback(AsyncResult &aResult) {
   Serial.println("Unpair tersinkron ke Firebase");
 }
 
+void resetStatusLokalUntukUnpair() {
+  for (int i = 0; i < 3; i++) {
+    status[i] = MENUNGGU;
+    simpanStatusPref(i);
+    bersihkanSlotRiwayat(i);
+  }
+  setBuzzerDiam(false);
+}
+
 void unpairDariAlat() {
   buatKodePairingBaru();
+  resetStatusLokalUntukUnpair();
+  ownerUid = "";
+  pref.putString("ownerUid", "");
   sudahPairing = false;
   perluUnpair = true;
   pref.putBool("unpair", true);
@@ -324,22 +530,25 @@ void unpairDariAlat() {
   tampilOled();
 }
 
-bool adaAlarmBerbunyi() {
-  if (buzzerDiam) return false;
+bool adaAlarmAktif() {
   for (int i = 0; i < 3; i++) {
     if (status[i] == ALARM) return true;
   }
   return false;
 }
 
-void resetMuteRemote() {
+bool adaAlarmBerbunyi() {
+  return !buzzerDiam && adaAlarmAktif();
+}
+
+void kirimMuteKeServer(bool diam) {
   if (!firebaseSiap()) return;
   String path = pathPerangkat() + "/muteBuzzer";
-  Database.set<bool>(clientAksi, path.c_str(), false, hasilAksiCallback, "resetMute");
+  Database.set<bool>(clientAksi, path.c_str(), diam, hasilAksiCallback, "setMute");
 }
 
 void cekMuteRemote() {
-  if (!firebaseSiap() || !adaAlarmBerbunyi()) return;
+  if (!firebaseSiap() || !adaAlarmBerbunyi() || menungguResetMute) return;
   String path = pathPerangkat() + "/muteBuzzer";
   Database.get(clientAksi, path.c_str(), cekMuteCallback, false, "cekMute");
 }
@@ -351,9 +560,8 @@ void cekMuteCallback(AsyncResult &aResult) {
   val.trim();
   val.replace("\"", "");
   if (val == "true" || val == "1") {
-    buzzerDiam = true;
+    setBuzzerDiam(true);
     Serial.println("Buzzer didiamkan dari aplikasi HP");
-    resetMuteRemote();
   }
 }
 
@@ -373,7 +581,7 @@ void ubahStatus(int i, Status baru) {
   kirimStatus(i);
 }
 
-void terapkanJadwalDariServer(int i, const String& nilai) {
+void terapkanJadwalDariServer(int i, const String& nilai, bool resetStatus) {
   String s = nilai;
   s.trim();
   s.replace("\"", "");
@@ -389,8 +597,12 @@ void terapkanJadwalDariServer(int i, const String& nilai) {
   if (baru != jadwal[i]) {
     jadwal[i] = baru;
     pref.putLong(KUNCI_PREF[i], baru);
-    ubahStatus(i, MENUNGGU);
-    Serial.printf("Jadwal %s diperbarui dari Firebase = %s\n", NAMA[i], formatJam(baru).c_str());
+    if (resetStatus) {
+      ubahStatus(i, MENUNGGU);
+      hapusRiwayatHariIni(i);
+    }
+    Serial.printf("Jadwal %s diperbarui dari Firebase = %s (reset=%d)\n",
+                  NAMA[i], formatJam(baru).c_str(), resetStatus ? 1 : 0);
   }
 }
 
@@ -416,16 +628,24 @@ void cekOwnerCallback(AsyncResult &aResult) {
   val.replace("\"", "");
 
   if (val.length() == 0 || val == "null") {
-    if (sudahPairing) {
+    if (sudahPairing || ownerUid.length() > 0) {
       buatKodePairingBaru();
+      resetStatusLokalUntukUnpair();
     }
+    ownerUid = "";
+    pref.putString("ownerUid", "");
     sudahPairing = false;
     kirimInfoPairing();
   } else {
-    if (!sudahPairing) {
+    bool gantiPemilik = !sudahPairing || (ownerUid != val);
+    ownerUid = val;
+    if (gantiPemilik) {
+      pref.putString("ownerUid", ownerUid);
+      sudahPairing = true;
+      baruMasukPemilik = true;
       Serial.printf("Kotak berhasil terhubung ke owner: %s\n", val.c_str());
+      pulihkanStatusDariServer();
     }
-    sudahPairing = true;
   }
 }
 
@@ -447,16 +667,18 @@ void streamJadwalCallback(AsyncResult &aResult) {
   Serial.printf("Stream jadwal [%s] = %s\n", path.c_str(), payload.c_str());
 
   if (path == "/") {
+    bool adalahPerubahanLangsung = sudahPairing && streamJadwalPertamaSelesai;
+    streamJadwalPertamaSelesai = true;
     for (int i = 0; i < 3; i++) {
       String jam = ekstrakNilaiJson(payload, KUNCI_DB[i]);
       if (jam.length() > 0) {
-        terapkanJadwalDariServer(i, jam);
+        terapkanJadwalDariServer(i, jam, adalahPerubahanLangsung);
       }
     }
   } else {
     for (int i = 0; i < 3; i++) {
       if (path == String("/") + KUNCI_DB[i]) {
-        terapkanJadwalDariServer(i, payload);
+        terapkanJadwalDariServer(i, payload, sudahPairing);
         break;
       }
     }
@@ -467,6 +689,8 @@ void inisialisasiFirebase() {
   if (WiFi.status() != WL_CONNECTED || firebaseDiinisialisasi) return;
   firebaseDiinisialisasi = true;
   sinkronAwalSelesai = false;
+  streamJadwalPertamaSelesai = false;
+  statusAwalTersinkron = false;
   streamAktif = false;
 
   initializeApp(clientAksi, app, getAuth(userAuth), hasilAksiCallback, "authTask");
@@ -492,13 +716,27 @@ void sinkronJam() {
     rtc.adjust(ntp);
     Serial.printf("RTC disetel dari NTP (selisih %ld detik)\n", selisih);
   }
+  bool baruSinkron = !ntpSudahSinkron || rtcPerluSinkron;
+  ntpSudahSinkron = true;
+  rtcPerluSinkron = false;
+  if (baruSinkron || selisih > 60) {
+    muatStatusHariIni();
+  }
 }
 
 void cekSemua() {
-  DateTime now = sekarang();
-  if (!waktuValid(now)) {
-    Serial.println("Peringatan: bacaan waktu RTC tidak valid, lewati siklus");
+  if (!statusPulihDariFlash && !statusAwalTersinkron &&
+      WiFi.status() == WL_CONNECTED && (millis() - tMulaiBoot < 10000UL)) {
     return;
+  }
+  DateTime now = sekarang();
+  if (!waktuValid(now) || !waktuTerpercaya()) {
+    Serial.println("Peringatan: bacaan waktu RTC belum valid/sinkron, lewati siklus");
+    return;
+  }
+  if (hariTerakhir == -1) {
+    muatStatusHariIni();
+    if (hariTerakhir == -1) return;
   }
   long d = detikDari(now);
 
@@ -509,8 +747,11 @@ void cekSemua() {
     for (int i = 0; i < 3; i++) {
       status[i] = MENUNGGU;
       simpanStatusPref(i);
-      kirimStatus(i);
     }
+    setBuzzerDiam(false);
+    menungguResetMute = false;
+    kirimSemuaStatus();
+    kirimMuteKeServer(false);
   }
 
   for (int i = 0; i < 3; i++) {
@@ -530,19 +771,41 @@ void cekSemua() {
           ubahStatus(i, TEPAT);
           kirimRiwayat(i, "tepat", String(jamBuf), selisihMenit, true);
         } else if (selisihDetik >= 0 && selisihDetik < BATAS_TERLEWAT) {
-          ubahStatus(i, ALARM);
-          buzzerDiam = false;
-          resetMuteRemote();
+          status[i] = ALARM;
+          simpanStatusPref(i);
+          setBuzzerDiam(false);
+          menungguResetMute = true;
+          tMute = millis();
+          Serial.printf("[%s] status -> %s\n", NAMA[i], TEKS_DB[ALARM]);
+          kirimStatusDanMute(i, false);
         }
         break;
 
       case ALARM:
         if (baruDibuka) {
           bool tepat = selisihDetik <= BATAS_TEPAT;
-          ubahStatus(i, tepat ? TEPAT : TERLAMBAT);
+          status[i] = tepat ? TEPAT : TERLAMBAT;
+          simpanStatusPref(i);
+          Serial.printf("[%s] status -> %s\n", NAMA[i], TEKS_DB[status[i]]);
+          if (!adaAlarmAktif()) {
+            setBuzzerDiam(false);
+            menungguResetMute = false;
+            kirimStatusDanMute(i, false);
+          } else {
+            kirimStatus(i);
+          }
           kirimRiwayat(i, tepat ? "tepat" : "terlambat", String(jamBuf), selisihMenit, true);
         } else if (selisihDetik >= BATAS_TERLEWAT || selisihDetik < 0) {
-          ubahStatus(i, TERLEWAT);
+          status[i] = TERLEWAT;
+          simpanStatusPref(i);
+          Serial.printf("[%s] status -> %s\n", NAMA[i], TEKS_DB[TERLEWAT]);
+          if (!adaAlarmAktif()) {
+            setBuzzerDiam(false);
+            menungguResetMute = false;
+            kirimStatusDanMute(i, false);
+          } else {
+            kirimStatus(i);
+          }
           kirimRiwayat(i, "terlewat", String("-"), 0, false);
         }
         break;
@@ -554,15 +817,23 @@ void cekSemua() {
 }
 
 void aturLedBuzzer() {
-  bool kedip = (millis() / 400) % 2;
+  unsigned long skrg = millis();
+  bool kedip = (skrg / 400) % 2;
   bool adaAlarm = false;
   for (int i = 0; i < 3; i++) {
     bool nyala = (status[i] == ALARM) && kedip;
     digitalWrite(PIN_LED[i], nyala);
     if (status[i] == ALARM) adaAlarm = true;
   }
-  bool bunyi = (adaAlarm && !buzzerDiam) && kedip;
-  digitalWrite(PIN_BUZZER, bunyi);
+
+  if (!adaAlarm || buzzerDiam) {
+    buzzerOffTicker.detach();
+    digitalWrite(PIN_BUZZER, LOW);
+  } else if (skrg - tBipTerakhir >= INTERVAL_BIP_MS) {
+    tBipTerakhir = skrg;
+    digitalWrite(PIN_BUZZER, HIGH);
+    buzzerOffTicker.once_ms(DURASI_BIP_MS, matikanBuzzer);
+  }
 }
 
 void tampilTahanTombolOled(unsigned long durasi) {
@@ -594,7 +865,7 @@ void tampilTahanTombolOled(unsigned long durasi) {
 // Tahan 3-7 detik lalu lepas: unpair kotak dari pemilik saat ini (tanpa hapus WiFi).
 // Tahan >= 8 detik: reset WiFi untuk buka portal MediMind-Setup.
 void cekTombol() {
-  static bool tadi = HIGH;
+  static uint8_t stabilLowCount = 0;
   static unsigned long mulaiTekan = 0;
   static unsigned long waktuAksi = 0;
   static unsigned long terakhirOled = 0;
@@ -603,15 +874,28 @@ void cekTombol() {
   bool kini = digitalRead(PIN_TOMBOL);
   unsigned long skrg = millis();
 
-  if (kini == LOW && tadi == HIGH && skrg - waktuAksi > 250) {
-    waktuAksi = skrg;
-    mulaiTekan = skrg;
-    terakhirOled = 0;
-    sudahReset = false;
-    sedangTahanTombol = true;
-    durasiTahanTombol = 0;
-    buzzerDiam = true;
-    Serial.println("Tombol ditekan: buzzer diam");
+  if (kini == LOW) {
+    if (!sedangTahanTombol) {
+      if (stabilLowCount < 3) stabilLowCount++;
+      if (stabilLowCount >= 3 && (skrg - waktuAksi > 250)) {
+        waktuAksi = skrg;
+        mulaiTekan = skrg;
+        terakhirOled = 0;
+        sudahReset = false;
+        sedangTahanTombol = true;
+        durasiTahanTombol = 0;
+        if (adaAlarmBerbunyi()) {
+          menungguResetMute = false;
+          setBuzzerDiam(true);
+          kirimMuteKeServer(true);
+          Serial.println("Tombol ditekan: buzzer diam (sinkron ke HP)");
+        } else {
+          Serial.println("Tombol ditekan");
+        }
+      }
+    }
+  } else {
+    stabilLowCount = 0;
   }
 
   if (kini == LOW && sedangTahanTombol && !sudahReset) {
@@ -629,6 +913,9 @@ void cekTombol() {
         oled.println("Buka MediMind-Setup");
         oled.display();
       }
+      if (wm.getConfigPortalActive()) {
+        wm.stopConfigPortal();
+      }
       wm.resetSettings();
       ESP.restart();
     } else if (durasiTahanTombol >= 1500UL && (skrg - terakhirOled >= 250UL)) {
@@ -637,22 +924,23 @@ void cekTombol() {
     }
   }
 
-  if (kini == HIGH && tadi == LOW && sedangTahanTombol) {
+  if (kini == HIGH && sedangTahanTombol) {
     unsigned long durasi = skrg - mulaiTekan;
     sedangTahanTombol = false;
     durasiTahanTombol = 0;
     if (!sudahReset && durasi >= TAHAN_UNPAIR_MS && durasi < TAHAN_RESET_WIFI_MS) {
       unpairDariAlat();
+    }
+    if (wm.getConfigPortalActive()) {
+      tampilPortalSetupOled(&wm);
     } else {
       tampilOled();
     }
   }
-
-  tadi = kini;
 }
 
 void tampilOled() {
-  if (!oledAda || (sedangTahanTombol && durasiTahanTombol >= 1500UL)) return;
+  if (!oledAda || wm.getConfigPortalActive() || (sedangTahanTombol && durasiTahanTombol >= 1500UL)) return;
   DateTime now = sekarang();
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
@@ -663,7 +951,13 @@ void tampilOled() {
 
   oled.setTextSize(1);
   oled.setCursor(70, 0);
-  oled.print(firebaseSiap() ? "online" : "offline");
+  if (firebaseSiap()) {
+    oled.print("online");
+  } else if (WiFi.status() == WL_CONNECTED) {
+    oled.print("sync...");
+  } else {
+    oled.print("no wifi");
+  }
   oled.setCursor(70, 9);
   oled.printf("%02d/%02d", now.day(), now.month());
   oled.drawLine(0, 18, 127, 18, SSD1306_WHITE);
@@ -676,7 +970,13 @@ void tampilOled() {
     oled.setCursor(0, 44);
     oled.printf("KODE: %s", kodePairing);
     oled.setCursor(0, 55);
-    oled.print(WiFi.status() == WL_CONNECTED ? "Buka app MediMind" : "WiFi: MediMind-Setup");
+    if (firebaseSiap()) {
+      oled.print("Buka app MediMind");
+    } else if (WiFi.status() == WL_CONNECTED) {
+      oled.print("Menyambung server...");
+    } else {
+      oled.print("No WiFi! Tahan 8s");
+    }
   } else {
     for (int i = 0; i < 3; i++) {
       int y = 23 + i * 14;
@@ -690,9 +990,22 @@ void tampilOled() {
 }
 
 void jagaKoneksi() {
+  static bool wifiTersambungTadi = false;
+
+  if (wm.getConfigPortalActive()) return;
+
   if (WiFi.status() != WL_CONNECTED) {
+    if (wifiTersambungTadi) {
+      Serial.println("WiFi terputus, mencoba sambung ulang...");
+      wifiTersambungTadi = false;
+    }
     WiFi.reconnect();
     return;
+  }
+  if (!wifiTersambungTadi) {
+    wifiTersambungTadi = true;
+    Serial.println("WiFi tersambung kembali: " + WiFi.localIP().toString());
+    sinkronJam();
   }
   if (!firebaseDiinisialisasi) {
     inisialisasiFirebase();
@@ -706,6 +1019,48 @@ void jagaKoneksi() {
   }
 }
 
+const char* WM_CUSTOM_HEAD = R"rawliteral(
+<style>
+  .mm-box{margin:14px 0;padding:12px;border-radius:8px;font-size:14px;line-height:1.45;text-align:left}
+  .mm-wait{background:#FEF3C7;color:#92400E;border:1px solid #F59E0B}
+  .mm-ok{background:#ECFDF5;color:#065F46;border:1px solid #10B981}
+  .mm-err{background:#FEF2F2;color:#991B1B;border:1px solid #EF4444}
+</style>
+<script>
+(function(){
+  function siap(){
+    if(location.pathname.indexOf('wifisave')===-1)return;
+    var wrap=document.querySelector('.wrap')||document.body;
+    var box=document.createElement('div');
+    box.className='mm-box mm-wait';
+    box.innerHTML='<b>Sedang menyambung ke WiFi...</b><br>Mohon tunggu sekitar 10 detik untuk cek status koneksi.';
+    wrap.insertBefore(box,wrap.firstChild);
+    setTimeout(function(){
+      var xhr=new XMLHttpRequest();
+      xhr.timeout=4000;
+      xhr.onload=function(){
+        if(xhr.status===200){
+          box.className='mm-box mm-err';
+          box.innerHTML='<b>Gagal tersambung ke WiFi.</b><br>Mengalihkan kembali untuk melihat detail error...';
+          setTimeout(function(){location.replace('/');},1200);
+        }else{
+          box.className='mm-box mm-ok';
+          box.innerHTML='<b>Berhasil tersambung ke WiFi!</b><br>Silakan tutup halaman ini dan buka aplikasi MediMind.';
+        }
+      };
+      xhr.onerror=xhr.ontimeout=function(){
+        box.className='mm-box mm-ok';
+        box.innerHTML='<b>Berhasil tersambung ke WiFi!</b><br>Hotspot setup otomatis ditutup. Silakan kembali ke aplikasi MediMind.';
+      };
+      xhr.open('GET','/?t='+Date.now(),true);
+      xhr.send();
+    },10000);
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',siap);}else{siap();}
+})();
+</script>
+)rawliteral";
+
 void tampilPortalSetupOled(WiFiManager *myWiFiManager) {
   Serial.println("Portal WiFi aktif: MediMind-Setup (192.168.4.1)");
   if (!oledAda) return;
@@ -715,12 +1070,14 @@ void tampilPortalSetupOled(WiFiManager *myWiFiManager) {
   oled.setCursor(0, 0);
   oled.println("SETUP WIFI MEDIMIND");
   oled.drawLine(0, 10, 127, 10, SSD1306_WHITE);
-  oled.setCursor(0, 16);
-  oled.println("Sambung HP ke WiFi:");
-  oled.println("MediMind-Setup");
-  oled.println("");
-  oled.println("Buka: 192.168.4.1");
-  oled.printf("ID: %s", idKotak);
+  oled.setCursor(0, 15);
+  oled.println("WiFi: MediMind-Setup");
+  oled.setCursor(0, 26);
+  oled.println("IP  : 192.168.4.1");
+  oled.setCursor(0, 38);
+  oled.println("Batas waktu: 3 menit");
+  oled.setCursor(0, 52);
+  oled.printf("ID  : %s", idKotak);
   oled.display();
 }
 
@@ -735,9 +1092,11 @@ void setup() {
   for (int i = 0; i < 3; i++) {
     pinMode(PIN_REED[i], INPUT_PULLUP);
     pinMode(PIN_LED[i], OUTPUT);
+    digitalWrite(PIN_LED[i], LOW);
     terbukaTadi[i] = digitalRead(PIN_REED[i]) == HIGH;
   }
   pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_TOMBOL, INPUT_PULLUP);
 
   Wire.begin(PIN_SDA, PIN_SCL);
@@ -755,43 +1114,67 @@ void setup() {
 
   rtcAda = rtc.begin();
   if (!rtcAda) {
+    rtcPerluSinkron = true;
     Serial.println("RTC DS3231 tidak terdeteksi (cek kabel I2C)");
   } else if (rtc.lostPower()) {
+    rtcPerluSinkron = true;
     rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
   }
 
   pref.begin("medimind", false);
   for (int i = 0; i < 3; i++) {
     jadwal[i] = pref.getLong(KUNCI_PREF[i], jadwal[i]);
+    adaRiwayatTertunda[i] = (pref.getString(KUNCI_RQ_PATH[i], "").length() > 0);
   }
   buatIdentitasKotak();
   perluUnpair = pref.getBool("unpair", false);
+  ownerUid = perluUnpair ? String("") : pref.getString("ownerUid", "");
+  sudahPairing = (ownerUid.length() > 0);
 
   sslAksi.setInsecure();
   sslStream.setInsecure();
 
   WiFi.mode(WIFI_STA);
+  wm.setTitle("MediMind WiFi Setup");
+  wm.setConnectTimeout(10);
+  wm.setSaveConnectTimeout(8);
+  wm.setConfigPortalBlocking(false);
+  wm.setCustomHeadElement(WM_CUSTOM_HEAD);
   wm.setAPCallback(tampilPortalSetupOled);
-  wm.setConfigPortalTimeout(180);
   if (wm.autoConnect("MediMind-Setup")) {
     Serial.println("WiFi tersambung: " + WiFi.localIP().toString());
     sinkronJam();
     inisialisasiFirebase();
   } else {
-    Serial.println("WiFi belum tersambung, alat tetap berjalan offline");
+    portalMulaiMs = millis();
+    Serial.println("Portal MediMind-Setup aktif (non-blocking)");
   }
   muatStatusHariIni();
+  tMulaiBoot = millis();
 }
 
 void loop() {
+  if (wm.getConfigPortalActive()) {
+    if (wm.process()) {
+      Serial.println("WiFi tersambung via portal: " + WiFi.localIP().toString());
+      sinkronJam();
+      inisialisasiFirebase();
+      tampilOled();
+    } else if (millis() - portalMulaiMs >= TIMEOUT_PORTAL_MS) {
+      Serial.println("Portal WiFi timeout (3 menit), masuk Mode Offline");
+      wm.stopConfigPortal();
+      tampilOled();
+    }
+  }
+
   if (WiFi.status() == WL_CONNECTED && firebaseDiinisialisasi) {
     app.loop();
     if (app.ready() && !sinkronAwalSelesai) {
       sinkronAwalSelesai = true;
       mulaiStreamJadwal();
-      kirimHeartbeat();
-      kirimSemuaStatus();
-      tOwner = millis() - INTERVAL_OWNER_UNPAIRED + 2000UL;
+      pulihkanStatusDariServer();
+      tKoneksi = millis() - INTERVAL_KONEKSI + 3000UL;
+      tOwner = millis() - INTERVAL_OWNER_UNPAIRED + 5000UL;
     }
   }
 
@@ -830,7 +1213,16 @@ void loop() {
   }
   if (adaAlarmBerbunyi() && firebaseSiap() && (skrg - tMute >= INTERVAL_MUTE)) {
     tMute = skrg;
-    cekMuteRemote();
+    if (menungguResetMute) {
+      String path = pathPerangkat() + "/muteBuzzer";
+      Database.set<bool>(clientAksi, path.c_str(), false, resetMuteCallback, "resetMute");
+    } else {
+      cekMuteRemote();
+    }
+  }
+  if (skrg - tRiwayatQueue >= INTERVAL_RIWAYAT_QUEUE) {
+    tRiwayatQueue = skrg;
+    prosesAntreanRiwayat();
   }
   if (skrg - tNtp >= INTERVAL_NTP) {
     tNtp = skrg;

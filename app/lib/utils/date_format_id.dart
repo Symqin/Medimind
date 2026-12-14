@@ -65,7 +65,7 @@ String formatTerakhirAktif(DateTime? dt, {DateTime? sekarang}) {
   if (dt == null) return 'Belum ada data';
   final ref = sekarang ?? DateTime.now();
   final diff = ref.difference(dt);
-  if (diff.inSeconds < 60 && !diff.isNegative) {
+  if (diff.inSeconds >= -120 && diff.inSeconds < 60) {
     return 'Baru saja';
   }
   if (diff.inMinutes < 60 && !diff.isNegative) {

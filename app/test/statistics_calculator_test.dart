@@ -102,5 +102,62 @@ void main() {
       // Streak: 2026-12-12 dan 2026-12-11 (2 hari), terputus di 2026-12-10
       expect(stats.streakHari, 2);
     });
+
+    test('hanya menghitung 1 entri terbaru per sekat per hari (maks 3 dosis/hari)', () {
+      final riwayat = [
+        const EntriRiwayat(
+          id: '1',
+          sekat: Sekat.pagi,
+          tanggal: '2026-12-12',
+          jam: '07:02',
+          hasil: HasilRiwayat.tepat,
+          selisih: 2,
+        ),
+        const EntriRiwayat(
+          id: '2',
+          sekat: Sekat.siang,
+          tanggal: '2026-12-12',
+          jam: '12:00',
+          hasil: HasilRiwayat.tepat,
+          selisih: 0,
+        ),
+        const EntriRiwayat(
+          id: '3',
+          sekat: Sekat.siang,
+          tanggal: '2026-12-12',
+          jam: '12:25',
+          hasil: HasilRiwayat.terlambat,
+          selisih: 25,
+        ),
+        const EntriRiwayat(
+          id: '4',
+          sekat: Sekat.siang,
+          tanggal: '2026-12-12',
+          jam: '13:15',
+          hasil: HasilRiwayat.terlewat,
+          selisih: null,
+        ),
+        const EntriRiwayat(
+          id: '5',
+          sekat: Sekat.malam,
+          tanggal: '2026-12-12',
+          jam: '19:01',
+          hasil: HasilRiwayat.tepat,
+          selisih: 1,
+        ),
+      ];
+
+      final stats = StatistikCalculator.hitung(
+        riwayat,
+        RentangStatistik.mingguan,
+        sekarang: referensi,
+      );
+
+      expect(stats.totalJadwal, 3);
+      expect(stats.jumlahTepat, 2);
+      expect(stats.jumlahTerlambat, 0);
+      expect(stats.jumlahTerlewat, 1);
+      expect(stats.kepatuhanPerSekat[Sekat.siang], 0);
+    });
   });
 }

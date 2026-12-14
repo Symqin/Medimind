@@ -59,7 +59,8 @@ void main() {
     await tester.tap(find.text('Diamkan Buzzer'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Perintah Mute Terkirim'), findsOneWidget);
+    expect(find.text('Alarm Aktif (Buzzer Diam)'), findsOneWidget);
+    expect(find.text('Buzzer Sudah Diam'), findsOneWidget);
 
     await repo.simulasiStatus('MM-A1B2C3', Sekat.siang, StatusSekat.tepatWaktu);
     await tester.pumpAndSettle();

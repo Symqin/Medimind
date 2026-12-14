@@ -3,7 +3,10 @@
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid"
+        ".write": "auth != null && auth.uid == $uid",
+        "riwayat": {
+          ".write": "auth != null && (auth.uid == $uid || auth.uid == 'LHXVIQKbRiScVvycCxkSARMMgFn1')"
+        }
       }
     },
     "devices": {

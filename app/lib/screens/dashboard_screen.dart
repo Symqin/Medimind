@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -8,7 +10,7 @@ import '../utils/date_format_id.dart';
 import '../widgets/status_badge.dart';
 
 /// Layar 3: Dashboard status 3 sekat realtime, online/offline, terakhir dibuka, & mute buzzer.
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.controller,
@@ -17,6 +19,30 @@ class DashboardScreen extends StatelessWidget {
 
   final AppController controller;
   final ThemeController themeController;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  Timer? _statusTimer;
+
+  AppController get controller => widget.controller;
+  ThemeController get themeController => widget.themeController;
+
+  @override
+  void initState() {
+    super.initState();
+    _statusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +175,8 @@ class DashboardScreen extends StatelessWidget {
         ? 'Waktunya Minum: Sekat ${sekatAlarm.map((s) => s.label).join(', ')}'
         : '$selesai dari 3 dosis diminum hari ini';
 
+    final onlineAktif = device.isOnlineSekarang();
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -189,13 +217,13 @@ class DashboardScreen extends StatelessWidget {
                     Icon(
                       Icons.circle,
                       size: 8,
-                      color: device.online
+                      color: onlineAktif
                           ? const Color(0xFF6EE7B7)
                           : palette.heroMuted,
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      device.online ? 'Online' : 'Offline',
+                      onlineAktif ? 'Online' : 'Offline',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: palette.heroForeground,
                         fontWeight: FontWeight.w600,
@@ -280,10 +308,9 @@ class DashboardScreen extends StatelessWidget {
     final colors = theme.colorScheme;
     final palette =
         theme.extension<MediMindColors>() ?? MediMindColors.light;
+    final sudahDiam = adaAlarm && device.muteBuzzer;
     final canMute = adaAlarm && !controller.isBusy && !device.muteBuzzer;
-    final buttonLabel = (adaAlarm && device.muteBuzzer)
-        ? 'Perintah Mute Terkirim'
-        : 'Diamkan Buzzer';
+    final buttonLabel = sudahDiam ? 'Buzzer Sudah Diam' : 'Diamkan Buzzer';
 
     Future<void> onMutePressed() async {
       final ok = await controller.muteBuzzer();
@@ -299,6 +326,7 @@ class DashboardScreen extends StatelessWidget {
 
     if (adaAlarm) {
       final pair = palette.waktunyaMinum;
+
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -311,14 +339,21 @@ class DashboardScreen extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.notifications_active_rounded, color: pair.foreground),
+                Icon(
+                  sudahDiam
+                      ? Icons.volume_off_rounded
+                      : Icons.notifications_active_rounded,
+                  color: pair.foreground,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Alarm Buzzer Berbunyi',
+                        sudahDiam
+                            ? 'Alarm Aktif (Buzzer Diam)'
+                            : 'Alarm Buzzer Berbunyi',
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: pair.foreground,
                           fontWeight: FontWeight.bold,
@@ -326,7 +361,9 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Hanya mematikan bunyi buzzer; LED tetap berkedip sampai sekat dibuka.',
+                        sudahDiam
+                            ? 'Buzzer sudah didiamkan; LED tetap berkedip sampai sekat dibuka.'
+                            : 'Hanya mematikan bunyi buzzer; LED tetap berkedip sampai sekat dibuka.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: pair.foreground.withValues(alpha: 0.9),
                         ),
