@@ -133,6 +133,7 @@ bool streamJadwalPertamaSelesai = false;
 bool statusPulihDariFlash      = false;
 bool statusAwalTersinkron      = false;
 bool baruMasukPemilik          = false;
+bool perluKirimStatusSetelahPulih = false;
 bool menungguResetMute         = false;
 bool rtcPerluSinkron           = false;
 bool ntpSudahSinkron           = false;
@@ -158,6 +159,7 @@ void cekOwnerCallback(AsyncResult &aResult);
 void cekMuteCallback(AsyncResult &aResult);
 void unpairCallback(AsyncResult &aResult);
 void pulihkanStatusCallback(AsyncResult &aResult);
+void pulihkanRiwayatCallback(AsyncResult &aResult);
 void resetMuteCallback(AsyncResult &aResult);
 void riwayatQueueCallback(AsyncResult &aResult);
 void tampilOled();
@@ -310,7 +312,7 @@ bool menungguSinkronBoot() {
   if (WiFi.status() != WL_CONNECTED) return false;
   if (perluUnpair) return false;
   if (statusAwalTersinkron && streamJadwalPertamaSelesai) return false;
-  return (millis() - tMulaiBoot) < 12000UL;
+  return (millis() - tMulaiBoot) < 15000UL;
 }
 
 void kirimStatus(int i) {
@@ -365,10 +367,78 @@ void pulihkanStatusDariServer() {
   Database.get(clientAksi, path.c_str(), pulihkanStatusCallback, false, "getStatus");
 }
 
+void selesaikanPemulihanStatus() {
+  if (!adaAlarmAktif()) {
+    setBuzzerDiam(false);
+    menungguResetMute = false;
+  }
+  baruMasukPemilik = false;
+  statusPulihDariFlash = true;
+  statusAwalTersinkron = true;
+  if (perluKirimStatusSetelahPulih) {
+    perluKirimStatusSetelahPulih = false;
+    kirimSemuaStatus();
+  }
+  tampilOled();
+}
+
+void pulihkanRiwayatHariIni(int slot) {
+  if (slot < 0 || slot >= 3) {
+    selesaikanPemulihanStatus();
+    return;
+  }
+  if (!firebaseSiap() || ownerUid.length() == 0 || !waktuTerpercaya()) {
+    selesaikanPemulihanStatus();
+    return;
+  }
+  DateTime now = sekarang();
+  String path = String("/users/") + ownerUid + "/riwayat/" + formatTanggal(now) + "_" + KUNCI_DB[slot] + "/hasil";
+  String uid = String("getRiw") + String(slot);
+  Database.get(clientAksi, path.c_str(), pulihkanRiwayatCallback, false, uid.c_str());
+}
+
+void pulihkanRiwayatCallback(AsyncResult &aResult) {
+  String uid = aResult.uid();
+  int slot = (uid.length() >= 7) ? (uid.charAt(6) - '0') : -1;
+  if (aResult.isError()) {
+    Serial.printf("Pulihkan riwayat [%d] error: %s\n", slot, aResult.error().message().c_str());
+    pulihkanRiwayatHariIni(slot + 1);
+    return;
+  }
+  if (!aResult.available()) return;
+
+  if (slot >= 0 && slot < 3) {
+    RealtimeDatabaseResult &rtdb = aResult.to<RealtimeDatabaseResult>();
+    String val = rtdb.to<String>();
+    val.trim();
+    val.replace("\"", "");
+    Status dariRiw = MENUNGGU;
+    bool ketemu = false;
+    if (val == "tepat") {
+      dariRiw = TEPAT;
+      ketemu = true;
+    } else if (val == "terlambat") {
+      dariRiw = TERLAMBAT;
+      ketemu = true;
+    } else if (val == "terlewat") {
+      dariRiw = TERLEWAT;
+      ketemu = true;
+    }
+    if (ketemu && status[slot] != dariRiw) {
+      status[slot] = dariRiw;
+      simpanStatusPref(slot);
+      perluKirimStatusSetelahPulih = true;
+      Serial.printf("[%s] dipulihkan dari riwayat akun -> %s\n", NAMA[slot], TEKS_DB[dariRiw]);
+    }
+  }
+  pulihkanRiwayatHariIni(slot + 1);
+}
+
 void pulihkanStatusCallback(AsyncResult &aResult) {
   if (aResult.isError()) {
     Serial.printf("Pulihkan status error: %s\n", aResult.error().message().c_str());
-    statusAwalTersinkron = true;
+    perluKirimStatusSetelahPulih = false;
+    pulihkanRiwayatHariIni(0);
     return;
   }
   if (!aResult.available()) return;
@@ -379,7 +449,7 @@ void pulihkanStatusCallback(AsyncResult &aResult) {
   String tglKini = formatTanggal(now);
   String tglServer = ekstrakNilaiJson(payload, "tanggal");
 
-  bool adaPerubahanLokalKeServer = false;
+  perluKirimStatusSetelahPulih = false;
 
   if (waktuValid(now) && tglServer == tglKini) {
     pref.putLong("stTgl", kodeTanggal(now));
@@ -391,30 +461,20 @@ void pulihkanStatusCallback(AsyncResult &aResult) {
       // Pertahankan status lokal hanya jika dosis selesai secara fisik saat offline
       // dan server belum mencatat status selesai tersebut.
       if (!baruMasukPemilik && lokalSelesai && !srvSelesai) {
-        adaPerubahanLokalKeServer = true;
+        perluKirimStatusSetelahPulih = true;
       } else if (status[i] != srv) {
         status[i] = srv;
         simpanStatusPref(i);
         Serial.printf("[%s] dipulihkan dari Firebase -> %s\n", NAMA[i], TEKS_DB[srv]);
       }
     }
-  } else if (waktuValid(now)) {
+  } else if (waktuTerpercaya()) {
     // Server belum punya status untuk tanggal hari ini: dorong status hari ini dari alat.
-    adaPerubahanLokalKeServer = true;
+    perluKirimStatusSetelahPulih = true;
   }
 
-  if (!adaAlarmAktif()) {
-    setBuzzerDiam(false);
-    menungguResetMute = false;
-  }
-
-  baruMasukPemilik = false;
-  statusPulihDariFlash = true;
-  statusAwalTersinkron = true;
-  if (adaPerubahanLokalKeServer) {
-    kirimSemuaStatus();
-  }
-  tampilOled();
+  // Lanjut verifikasi ke riwayat akun hari ini agar status selalu sinkron dengan riwayat.
+  pulihkanRiwayatHariIni(0);
 }
 
 void bersihkanSlotRiwayat(int i) {

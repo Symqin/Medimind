@@ -5,6 +5,7 @@
         ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid",
         "riwayat": {
+          ".read": "auth != null && (auth.uid == $uid || auth.uid == 'LHXVIQKbRiScVvycCxkSARMMgFn1')",
           ".write": "auth != null && (auth.uid == $uid || auth.uid == 'LHXVIQKbRiScVvycCxkSARMMgFn1')"
         }
       }
