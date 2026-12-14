@@ -302,6 +302,17 @@ Status statusDariTeks(const String& teks) {
   return MENUNGGU;
 }
 
+bool statusSudahSelesai(Status s) {
+  return s == TEPAT || s == TERLAMBAT || s == TERLEWAT;
+}
+
+bool menungguSinkronBoot() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (perluUnpair) return false;
+  if (statusAwalTersinkron && streamJadwalPertamaSelesai) return false;
+  return (millis() - tMulaiBoot) < 12000UL;
+}
+
 void kirimStatus(int i) {
   if (!firebaseSiap()) return;
   DateTime now = sekarang();
@@ -368,24 +379,41 @@ void pulihkanStatusCallback(AsyncResult &aResult) {
   String tglKini = formatTanggal(now);
   String tglServer = ekstrakNilaiJson(payload, "tanggal");
 
+  bool adaPerubahanLokalKeServer = false;
+
   if (waktuValid(now) && tglServer == tglKini) {
     pref.putLong("stTgl", kodeTanggal(now));
     for (int i = 0; i < 3; i++) {
       Status srv = statusDariTeks(ekstrakNilaiJson(payload, KUNCI_DB[i]));
-      if (baruMasukPemilik || (status[i] == MENUNGGU && srv != MENUNGGU)) {
-        if (status[i] != srv) {
-          status[i] = srv;
-          simpanStatusPref(i);
-          Serial.printf("[%s] dipulihkan dari Firebase -> %s\n", NAMA[i], TEKS_DB[srv]);
-        }
+      bool lokalSelesai = statusSudahSelesai(status[i]);
+      bool srvSelesai = statusSudahSelesai(srv);
+
+      // Pertahankan status lokal hanya jika dosis selesai secara fisik saat offline
+      // dan server belum mencatat status selesai tersebut.
+      if (!baruMasukPemilik && lokalSelesai && !srvSelesai) {
+        adaPerubahanLokalKeServer = true;
+      } else if (status[i] != srv) {
+        status[i] = srv;
+        simpanStatusPref(i);
+        Serial.printf("[%s] dipulihkan dari Firebase -> %s\n", NAMA[i], TEKS_DB[srv]);
       }
     }
+  } else if (waktuValid(now)) {
+    // Server belum punya status untuk tanggal hari ini: dorong status hari ini dari alat.
+    adaPerubahanLokalKeServer = true;
+  }
+
+  if (!adaAlarmAktif()) {
+    setBuzzerDiam(false);
+    menungguResetMute = false;
   }
 
   baruMasukPemilik = false;
   statusPulihDariFlash = true;
   statusAwalTersinkron = true;
-  kirimSemuaStatus();
+  if (adaPerubahanLokalKeServer) {
+    kirimSemuaStatus();
+  }
   tampilOled();
 }
 
@@ -513,8 +541,12 @@ void resetStatusLokalUntukUnpair() {
     status[i] = MENUNGGU;
     simpanStatusPref(i);
     bersihkanSlotRiwayat(i);
+    digitalWrite(PIN_LED[i], LOW);
   }
+  buzzerOffTicker.detach();
+  digitalWrite(PIN_BUZZER, LOW);
   setBuzzerDiam(false);
+  menungguResetMute = false;
 }
 
 void unpairDariAlat() {
@@ -635,7 +667,9 @@ void cekOwnerCallback(AsyncResult &aResult) {
     ownerUid = "";
     pref.putString("ownerUid", "");
     sudahPairing = false;
+    statusAwalTersinkron = true;
     kirimInfoPairing();
+    tampilOled();
   } else {
     bool gantiPemilik = !sudahPairing || (ownerUid != val);
     ownerUid = val;
@@ -644,6 +678,8 @@ void cekOwnerCallback(AsyncResult &aResult) {
       sudahPairing = true;
       baruMasukPemilik = true;
       Serial.printf("Kotak berhasil terhubung ke owner: %s\n", val.c_str());
+    }
+    if (gantiPemilik || !statusAwalTersinkron) {
       pulihkanStatusDariServer();
     }
   }
@@ -725,8 +761,7 @@ void sinkronJam() {
 }
 
 void cekSemua() {
-  if (!statusPulihDariFlash && !statusAwalTersinkron &&
-      WiFi.status() == WL_CONNECTED && (millis() - tMulaiBoot < 10000UL)) {
+  if (!sudahPairing || menungguSinkronBoot()) {
     return;
   }
   DateTime now = sekarang();
@@ -817,6 +852,14 @@ void cekSemua() {
 }
 
 void aturLedBuzzer() {
+  if (!sudahPairing || menungguSinkronBoot()) {
+    for (int i = 0; i < 3; i++) {
+      digitalWrite(PIN_LED[i], LOW);
+    }
+    buzzerOffTicker.detach();
+    digitalWrite(PIN_BUZZER, LOW);
+    return;
+  }
   unsigned long skrg = millis();
   bool kedip = (skrg / 400) % 2;
   bool adaAlarm = false;
@@ -951,7 +994,7 @@ void tampilOled() {
 
   oled.setTextSize(1);
   oled.setCursor(70, 0);
-  if (firebaseSiap()) {
+  if (firebaseSiap() && !menungguSinkronBoot()) {
     oled.print("online");
   } else if (WiFi.status() == WL_CONNECTED) {
     oled.print("sync...");
@@ -1172,9 +1215,14 @@ void loop() {
     if (app.ready() && !sinkronAwalSelesai) {
       sinkronAwalSelesai = true;
       mulaiStreamJadwal();
-      pulihkanStatusDariServer();
+      if (perluUnpair) {
+        kirimUnpairKeServer();
+        statusAwalTersinkron = true;
+      } else {
+        cekOwner();
+      }
       tKoneksi = millis() - INTERVAL_KONEKSI + 3000UL;
-      tOwner = millis() - INTERVAL_OWNER_UNPAIRED + 5000UL;
+      tOwner = millis();
     }
   }
 
