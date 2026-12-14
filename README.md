@@ -33,6 +33,37 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 
 ---
 
+## Rilis Aplikasi Android (APK)
+
+Aplikasi Android siap pasang tersedia melalui halaman **[GitHub Releases](https://github.com/Symqin/Medimind/releases)** (file `app-release.apk`) atau dapat dibangun langsung dari kode sumber di folder [`app/`](app/).
+
+| Spesifikasi Rilis | Detail |
+|---|---|
+| **Versi Aplikasi** | `v1.0.0` (`versionCode: 1`) |
+| **Tanggal Rilis** | 14 Desember 2026 |
+| **Nama Paket (`applicationId`)** | `com.medimind.medimind` |
+| **Minimum OS Android** | **Android 7.0 Nougat (API 24)** atau lebih baru |
+| **File & Ukuran APK** | `app-release.apk` (`~53.1 MB`, universal ABI) |
+| **Izin Aplikasi** | `INTERNET`, `POST_NOTIFICATIONS` (notifikasi lokal Android 13+) |
+| **Kompatibilitas Firmware** | [`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino) (FirebaseClient v2.1+, boot sync & self-heal riwayat) |
+
+### Yang Termasuk di Rilis `v1.0.0`
+- Login & Daftar dengan **Email/Password** serta **Masuk dengan Google** (logo resmi Google 4 warna, Android Credential Manager).
+- **Pairing 6 digit** ke kotak `MM-XXXXXX` dan **auto-unpair** otomatis ketika kotak dilepas dari tombol fisik hardware.
+- **Isolasi jadwal & riwayat per akun** (`users/{uid}/jadwal` dan `users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`, maksimal 3 dosis/hari).
+- **Beranda real-time** dengan deteksi otomatis **Offline** bila detak jantung ESP32 berhenti `> 90 detik`, toleransi selisih jam RTC (`-120 dtk`), dan sinkronisasi **Kontrol Buzzer 2 arah** (`Diamkan Buzzer` / `Buzzer Sudah Diam`).
+- **Atur Jadwal 24 jam WIB**, **Riwayat** terfilter per sekat, **Statistik Kepatuhan deterministik** (`fl_chart`, 7/30 hari, streak), **notifikasi lokal**, dan **pengalih tema Terang/Gelap/Sistem**.
+
+### Cara Instalasi di HP Android
+1. Unduh file **`app-release.apk`** dari halaman **[Releases](https://github.com/Symqin/Medimind/releases)** (atau hasil build lokal di `app/build/app/outputs/flutter-apk/app-release.apk`).
+2. Buka file APK di HP Android. Jika muncul peringatan keamanan, aktifkan izin **Instal aplikasi tidak dikenal (*Install unknown apps*)** untuk browser/file manager yang dipakai.
+3. Tekan **Instal**, lalu buka aplikasi **MediMind** dan izinkan **Notifikasi** saat diminta agar pengingat `Waktunya minum` / `Terlewat` dapat tampil.
+4. Masuk dengan **Google** atau **Email/Password**, lalu masukkan **ID Kotak (`MM-XXXXXX`)** dan **Kode Pairing 6 digit** yang tampil di layar OLED kotak obat.
+
+> **Catatan:** File `.apk` tidak disimpan di dalam branch Git (`app/build/` masuk `.gitignore`) agar repositori tetap ringan. Untuk merilis ulang APK secara lokal, jalankan `flutter build apk --release` di dalam folder [`app/`](app/).
+
+---
+
 ## Struktur Repositori
 
 | Path | Keterangan |
