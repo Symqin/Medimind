@@ -99,7 +99,7 @@ Aplikasi Android siap pasang tersedia di **[GitHub Releases](https://github.com/
 
 | Path | Keterangan |
 |---|---|
-| [`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino) | Firmware produksi ESP32 (FirebaseClient v2.1+, WiFiManager non-blocking, RTC DS3231, OLED, boot sync, antrean offline, mute/unpair) |
+| [`firmware/MediMind/`](firmware/MediMind/) | Firmware produksi ESP32 modular 7 tab (`MediMind.ino`, `waktu_identitas.ino`, `firebase_status.ino`, `firebase_riwayat.ino`, `firebase_perangkat.ino`, `alarm_logika.ino`, `tombol_oled_wifi.ino`) |
 | [`firmware/MediMind/secrets.example.h`](firmware/MediMind/secrets.example.h) | Template kredensial Firebase untuk ESP32 (salin ke `secrets.h` yang diabaikan Git) |
 | [`app/`](app/) | Proyek aplikasi Flutter (Android & Web), aset ikon/font, dan unit/widget test |
 | [`firebase/database.rules.json`](firebase/database.rules.json) | Security Rules Firebase Realtime Database untuk `users/$uid` dan `devices/$deviceId` |
@@ -202,7 +202,7 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
 | `flutter test` | 9/9 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
-| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.670 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
+| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.230.706 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
 | `flutter build apk --release` | Sukses — `app-release.apk` (`53.1 MB`, Android minSdk 24 / Android 7.0+) |
 | `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin baca/tulis ESP32 pada `users/$uid/riwayat`) |
 
