@@ -446,9 +446,19 @@ class _DoseRow extends StatelessWidget {
       case StatusSekat.terlambat:
         final e = entri;
         if (e == null || e.hasil == HasilRiwayat.terlewat) return 'Sekat sudah dibuka';
+        // Jadwal yang dipakai saat dibuka = jam dibuka - selisih. Jika berbeda dari jadwal
+        // sekarang, jam baru diatur setelah dosis tercatat dan baru berlaku besok.
+        final s = e.selisih;
+        if (s != null && menitDariJam(e.jam) - s != m) {
+          return 'Dibuka ${e.jam} · jam baru $jam berlaku besok';
+        }
         final selisih = formatSelisihMenit(e.selisih, e.hasil);
         return 'Dibuka ${e.jam} · ${selisih.startsWith('+') ? '${selisih.substring(1)} setelah jadwal' : selisih.toLowerCase()}';
       case StatusSekat.terlewat:
+        final e = entri;
+        if (e != null && e.hasil == HasilRiwayat.terlewat) {
+          return 'Tidak dibuka sampai batas waktu';
+        }
         return 'Tidak dibuka sampai ${fmt(m + 30)}';
     }
   }

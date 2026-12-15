@@ -69,23 +69,39 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<void> _simpan() async {
     final lama = widget.controller.device?.jadwal;
     final now = DateTime.now();
-    // Jam yang jendela minumnya hari ini sudah lewat baru dihitung kotak mulai besok.
-    final mulaiBesok = Sekat.values
-        .where((s) => _jadwal[s] != lama?[s] && jendelaMinumLewat(_jadwal[s], now))
+    final berubah = Sekat.values.where((s) => _jadwal[s] != lama?[s]).toList();
+    final kini = now.hour * 60 + now.minute;
+    // Jam sudah lewat dari jam sekarang: berlaku besok, catatan hari ini tetap.
+    final lewat = berubah.where((s) => jamSudahLewat(_jadwal[s], now)).toList();
+    // Berlaku hari ini padahal sudah tercatat: catatan hari ini dihapus.
+    final dihapus = berubah
+        .where((s) => _sudahTercatat(s) && !jamSudahLewat(_jadwal[s], now))
         .toList();
+    // Jam sama dengan jam sekarang: kotak langsung berbunyi.
+    final langsungBunyi =
+        berubah.where((s) => menitDariJam(_jadwal[s]) == kini).toList();
+    String gabung(List<Sekat> l) => l.map((s) => s.label).join(' dan ');
     final ok = await widget.controller.updateJadwal(_jadwal);
     if (!mounted) return;
     if (ok) setState(() => _dirty = false);
     final String pesan;
     if (!ok) {
       pesan = widget.controller.errorMessage ?? 'Jadwal gagal disimpan. Coba lagi.';
-    } else if (mulaiBesok.isNotEmpty) {
-      final nama = mulaiBesok.map((s) => s.label).join(' dan ');
-      pesan = 'Jadwal tersimpan. Jam $nama sudah lewat hari ini, jadi mulai berlaku besok.';
+    } else if (dihapus.isNotEmpty) {
+      pesan = 'Jadwal tersimpan. Catatan hari ini untuk ${gabung(dihapus)} dihapus dan dihitung ulang dengan jam baru.';
+    } else if (lewat.isNotEmpty) {
+      pesan = 'Jadwal tersimpan. Jam ${gabung(lewat)} sudah lewat, jadi mulai berlaku besok.';
+    } else if (langsungBunyi.isNotEmpty) {
+      pesan = 'Jadwal tersimpan. Kotak langsung berbunyi untuk ${gabung(langsungBunyi)}.';
     } else {
       pesan = 'Jadwal tersimpan dan dikirim ke kotak';
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
+  bool _sudahTercatat(Sekat s) {
+    final st = widget.controller.device?.status[s];
+    return st != null && sudahTercatatHariIni(st);
   }
 
   @override
@@ -121,6 +137,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   berubah: _dirty &&
                       jadwal[Sekat.values[i]] !=
                           widget.controller.device?.jadwal[Sekat.values[i]],
+                  sudahTercatat: _sudahTercatat(Sekat.values[i]),
                   onTap: busy ? null : () => _pilihJam(Sekat.values[i]),
                 ),
               ],
@@ -197,11 +214,13 @@ class _JadwalRow extends StatelessWidget {
     required this.jam,
     required this.berubah,
     required this.onTap,
+    this.sudahTercatat = false,
   });
 
   final Sekat sekat;
   final String jam;
   final bool berubah;
+  final bool sudahTercatat;
   final VoidCallback? onTap;
 
   @override
@@ -236,9 +255,7 @@ class _JadwalRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       berubah
-                          ? (jendelaMinumLewat(jam, DateTime.now())
-                              ? 'Belum disimpan · berlaku mulai besok'
-                              : 'Belum disimpan')
+                          ? _keteranganPerubahan(jam, sudahTercatat)
                           : 'Jendela minum ${fmt(m - 30)}–${fmt(m + 30)}',
                       style: text.bodySmall?.copyWith(
                         fontFeatures: tabularFigures,
@@ -296,4 +313,15 @@ class _Aturan extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keterangan jam yang belum disimpan, mengikuti aturan perubahan jadwal di kotak.
+String _keteranganPerubahan(String jam, bool sudahTercatat) {
+  final now = DateTime.now();
+  if (jamSudahLewat(jam, now)) return 'Belum disimpan · jam sudah lewat, berlaku besok';
+  if (sudahTercatat) return 'Belum disimpan · catatan hari ini akan dihapus';
+  if (menitDariJam(jam) == now.hour * 60 + now.minute) {
+    return 'Belum disimpan · kotak langsung berbunyi';
+  }
+  return 'Belum disimpan';
 }

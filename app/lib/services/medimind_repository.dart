@@ -443,40 +443,38 @@ class FirebaseMediMindRepository implements MediMindRepository {
       await _db.ref('users/${user.uid}/jadwal').set(jadwal.toMap());
     }
 
-    if (changedSekat.isNotEmpty) {
-      final hariIni = formatTanggalKey(DateTime.now());
-      final changedKeys = changedSekat.map((s) => s.key).toSet();
+    if (changedSekat.isEmpty) return;
 
-      // Multi-path update agar hanya sekat yang diubah yang di-reset ke Menunggu
-      final deviceUpdates = <String, Object?>{
-        'muteBuzzer': false,
-        'status/tanggal': hariIni,
-      };
-      for (final sekat in changedSekat) {
-        deviceUpdates['status/${sekat.key}'] = StatusSekat.menunggu.label;
-      }
-      await _db.ref('devices/$cleanId').update(deviceUpdates);
+    // Aturan sama dengan firmware: jam baru yang berlaku hari ini me-reset status dan menghapus
+    // riwayat hari ini sekat itu; jam yang sudah lewat berlaku besok dan catatan hari ini tetap.
+    final now = DateTime.now();
+    final hariIni = formatTanggalKey(now);
+    final statusSnap = await _db.ref('devices/$cleanId/status').get();
+    final rawStatus = statusSnap.value is Map<Object?, Object?>
+        ? statusSnap.value as Map<Object?, Object?>
+        : null;
+    final statusHariIni = rawStatus?['tanggal']?.toString() == hariIni
+        ? StatusHarian.fromMap(rawStatus)
+        : StatusHarian.initial();
+    final reset = changedSekat
+        .where((s) => sekatDiResetSaatJadwalBerubah(statusHariIni[s], jadwal[s], now))
+        .toList();
+    if (reset.isEmpty) return;
 
-      if (user != null) {
-        final userRiwayatRef = _db.ref('users/${user.uid}/riwayat');
-        final riwayatSnap = await userRiwayatRef.get();
-        if (riwayatSnap.exists && riwayatSnap.value is Map<Object?, Object?>) {
-          final updates = <String, Object?>{};
-          final rawMap = riwayatSnap.value as Map<Object?, Object?>;
-          rawMap.forEach((key, value) {
-            if (value is Map<Object?, Object?>) {
-              final tgl = value['tanggal']?.toString() ?? '';
-              final skt = value['sekat']?.toString() ?? '';
-              if (tgl == hariIni && changedKeys.contains(skt)) {
-                updates[key.toString()] = null;
-              }
-            }
-          });
-          if (updates.isNotEmpty) {
-            await userRiwayatRef.update(updates);
-          }
-        }
+    final deviceUpdates = <String, Object?>{'status/tanggal': hariIni};
+    for (final sekat in reset) {
+      deviceUpdates['status/${sekat.key}'] = StatusSekat.menunggu.label;
+      if (statusHariIni[sekat] == StatusSekat.waktunyaMinum) {
+        deviceUpdates['muteBuzzer'] = false;
       }
+    }
+    await _db.ref('devices/$cleanId').update(deviceUpdates);
+
+    final hapus = reset.where((s) => jadwalBerlakuHariIni(jadwal[s], now));
+    if (user != null && hapus.isNotEmpty) {
+      await _db.ref('users/${user.uid}/riwayat').update({
+        for (final sekat in hapus) '${hariIni}_${sekat.key}': null,
+      });
     }
   }
 
@@ -835,20 +833,24 @@ class DemoMediMindRepository implements MediMindRepository {
       for (final sekat in Sekat.values)
         if (dev.jadwal[sekat] != jadwal[sekat]) sekat,
     };
-    final hariIni = formatTanggalKey(DateTime.now());
-    final updatedRiwayat = dev.riwayat
-        .where((e) => !(e.tanggal == hariIni && changedSekat.contains(e.sekat)))
-        .toList();
+    final now = DateTime.now();
+    final hariIni = formatTanggalKey(now);
     var updatedStatus = dev.status;
+    final hapus = <Sekat>{};
     for (final sekat in changedSekat) {
-      updatedStatus = updatedStatus.copyWithSekat(sekat, StatusSekat.menunggu);
+      if (sekatDiResetSaatJadwalBerubah(dev.status[sekat], jadwal[sekat], now)) {
+        updatedStatus = updatedStatus.copyWithSekat(sekat, StatusSekat.menunggu);
+      }
+      if (jadwalBerlakuHariIni(jadwal[sekat], now)) hapus.add(sekat);
     }
 
     _devices[cleanId] = dev.copyWith(
       jadwal: jadwal,
       status: updatedStatus,
-      riwayat: updatedRiwayat,
-      lastSeen: DateTime.now(),
+      riwayat: dev.riwayat
+          .where((e) => !(e.tanggal == hariIni && hapus.contains(e.sekat)))
+          .toList(),
+      lastSeen: now,
     );
     _emitDevice(cleanId);
   }

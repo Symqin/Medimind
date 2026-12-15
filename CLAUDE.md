@@ -60,8 +60,12 @@ Semua status kembali `Menunggu` setiap pukul 00:00 (WIB, UTC+7).
 
 - Kotak mati/listrik padam selama jam minum: saat menyala lagi, sekat yang jendelanya (jadwal + 30 menit)
   sudah lewat langsung menjadi `Terlewat` dan riwayatnya ditulis.
-- Pengecualian: sekat yang jadwalnya diubah, atau kotak yang baru dipairing, ketika jendela hari ini sudah lewat
-  tidak dihitung `Terlewat` hari itu (flag `lewatiHariIni`, key flash `l0`–`l2`, reset pukul 00:00).
+- Jadwal diubah dari aplikasi (jam baru dibanding jam sekarang):
+  - sama dengan atau setelah jam sekarang → berlaku hari ini: status sekat kembali `Menunggu` dan riwayat hari ini
+    sekat itu dihapus (juga jika sudah tercatat); jika jamnya tepat jam sekarang, alarm langsung berbunyi;
+  - sudah lewat → berlaku besok: hasil yang sudah tercatat hari ini tetap disimpan; sekat yang belum punya hasil tetap
+    `Menunggu`, tidak berbunyi, dan tidak dihitung `Terlewat` (label `Mulai besok` di aplikasi).
+- Kotak yang baru dipairing ketika jam jadwal sudah lewat juga tidak dihitung `Terlewat` hari itu. Penanda keduanya: flag `lewatiHariIni`, key flash `l0`–`l2`, reset pukul 00:00.
 - Jadwal di atas 23:30: jendela terpotong pukul 00:00; alarm yang belum dibuka dicatat `terlewat` dengan tanggal kemarin.
 
 ## Firmware ESP32

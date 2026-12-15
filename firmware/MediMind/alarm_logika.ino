@@ -79,7 +79,7 @@ void cekSemua() {
         if (baruDibuka && selisihDetik >= -BATAS_AWAL && selisihDetik < 0) {
           ubahStatus(i, TEPAT);
           kirimRiwayat(i, "tepat", String(jamBuf), selisihMenit, true, now);
-        } else if (selisihDetik >= 0 && selisihDetik < BATAS_TERLEWAT) {
+        } else if (selisihDetik >= 0 && selisihDetik < BATAS_TERLEWAT && !lewatiHariIni[i]) {
           status[i] = ALARM;
           simpanStatusPref(i);
           setBuzzerDiam(false);

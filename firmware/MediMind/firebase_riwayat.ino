@@ -72,6 +72,7 @@ void riwayatQueueCallback(AsyncResult &aResult) {
   slotRiwayatSedangKirim = -1;
 }
 
+// Menghapus riwayat hari ini untuk sekat i (jam sekat diubah dan berlaku hari ini).
 void hapusRiwayatHariIni(int i) {
   bersihkanSlotRiwayat(i);
   if (!firebaseSiap() || ownerUid.length() == 0) return;

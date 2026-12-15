@@ -295,15 +295,15 @@ class PerangkatMediMind {
     return diffSec >= -120 && diffSec <= 90;
   }
 
-  /// Sekat yang jadwalnya diubah (atau kotak baru dipairing) setelah jendela minum hari ini
-  /// (jadwal + 30 menit) lewat. Kotak membiarkannya `Menunggu` dan tidak menghitungnya
+  /// Sekat yang jamnya diatur (atau kotak baru dipairing) ke jam yang sudah lewat dari jam
+  /// sekarang. Kotak membiarkannya `Menunggu`, tidak berbunyi, dan tidak menghitungnya
   /// `Terlewat` (flag `lewatiHariIni` di firmware), jadi dosis ini baru berlaku besok.
   /// Hanya dinilai saat kotak online: kotak yang mati bisa menandainya `Terlewat` saat menyala.
   bool berlakuBesok(Sekat sekat, {DateTime? sekarang}) {
     final ref = sekarang ?? DateTime.now();
     if (status[sekat] != StatusSekat.menunggu) return false;
     if (!isOnlineSekarang(sekarang: ref)) return false;
-    return jendelaMinumLewat(jadwal[sekat], ref);
+    return jamSudahLewat(jadwal[sekat], ref);
   }
 
   /// Mengambil entri riwayat terbaru yang benar-benar dibuka (bukan terlewat).
@@ -366,3 +366,28 @@ bool jendelaMinumLewat(String hhMm, DateTime sekarang) {
   final kiniMenit = sekarang.hour * 60 + sekarang.minute;
   return kiniMenit - jadwalMenit >= 30;
 }
+
+/// True jika jam "HH:MM" sudah lewat dari jam sekarang (menit sebelumnya).
+bool jamSudahLewat(String hhMm, DateTime sekarang) {
+  final parts = hhMm.split(':');
+  if (parts.length != 2) return false;
+  final jadwalMenit =
+      (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+  return sekarang.hour * 60 + sekarang.minute > jadwalMenit;
+}
+
+/// Sekat yang hari ini sudah punya hasil (`Tepat waktu`, `Terlambat`, `Terlewat`).
+bool sudahTercatatHariIni(StatusSekat status) =>
+    status != StatusSekat.menunggu && status != StatusSekat.waktunyaMinum;
+
+/// Aturan mengubah jam sekat (sama dengan firmware): jam baru yang sama dengan atau setelah
+/// jam sekarang berlaku hari ini; status kembali `Menunggu` dan riwayat hari ini sekat itu
+/// dihapus (juga jika sudah tercatat). Jam yang sudah lewat berlaku besok dan catatan hari ini
+/// tetap disimpan.
+bool jadwalBerlakuHariIni(String jamBaru, DateTime sekarang) =>
+    !jamSudahLewat(jamBaru, sekarang);
+
+/// Status sekat kembali `Menunggu` saat jamnya diubah: jika jam baru berlaku hari ini, atau
+/// sekat itu belum punya hasil hari ini.
+bool sekatDiResetSaatJadwalBerubah(StatusSekat status, String jamBaru, DateTime sekarang) =>
+    jadwalBerlakuHariIni(jamBaru, sekarang) || !sudahTercatatHariIni(status);

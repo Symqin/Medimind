@@ -169,7 +169,7 @@ Satu lapisan saja: kartu di atas dasar. Bayangan terang `0 2px 14px rgba(16,38,3
 ## Components
 - **Kartu Hari ini:** pil `Online/Offline · MM-XXXXXX` dan waktu sinkron, kalimat status besar (oranye saat alarm, kartu bertepi oranye), keterangan langkah berikutnya, kotak peringatan bila ada `Terlewat`, garis hari, baris "Terakhir dibuka", lalu tombol mint `Diamkan buzzer`. Tombol ini selalu ada dan nonaktif bila tidak ada alarm.
 - **Garis hari (`DayRail`):** jalur 00–24, jendela minum ±30 menit diwarnai status, penanda bulat di jam jadwal (penuh = sudah ada hasil, berongga = menunggu), garis "sekarang".
-- **Baris dosis:** ubin ikon sekat, nama sekat + keterangan (mis. "Dibuka 07:04 · 4 menit setelah jadwal"), jam besar dan label status di kanan. Sekat yang jadwalnya diubah setelah jendela hari ini lewat (kotak online, status masih `Menunggu`) diberi label netral `Mulai besok` dan tidak ikut dihitung di kalimat "x dari y dosis".
+- **Baris dosis:** ubin ikon sekat, nama sekat + keterangan (mis. "Dibuka 07:04 · 4 menit setelah jadwal"), jam besar dan label status di kanan. Sekat yang jamnya diatur ke jam yang sudah lewat dari jam sekarang (kotak online, status masih `Menunggu`) diberi label netral `Mulai besok` dan tidak ikut dihitung di kalimat "x dari y dosis".
 - **Label status (`StatusBadge`):** kapsul berlatar lembut dengan ikon + teks status persis.
 - **Kartu riwayat harian:** tanggal ("Hari ini" untuk hari ini), "x dari y tercatat diminum", tiga titik hasil berurutan Pagi/Siang/Malam, lalu baris entri.
 - **Logo (`MediMindMark`):** kotak tiga sekat putih dengan satu tablet di tiap sekat, di atas ubin mint.

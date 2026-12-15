@@ -61,15 +61,16 @@ void setLewati(int i, bool nilai) {
   pref.putBool(KUNCI_LEWATI[i], nilai);
 }
 
-// Dipanggil saat jadwal berubah atau kotak baru dipairing: jika jendela minum hari ini
-// (jadwal + 30 menit) sudah lewat, sekat ini tidak dihitung "Terlewat" hari ini.
+// Dipanggil saat jadwal berubah atau kotak baru dipairing: jika jam jadwal sudah lewat dari
+// jam sekarang (menit sebelumnya), jadwal ini baru berlaku besok. Hari ini sekat tidak berbunyi
+// dan tidak dihitung "Terlewat". Jam yang sama atau sesudahnya tetap berlaku hari ini.
 void tandaiJikaJendelaLewat(int i) {
   setLewati(i, false);
   DateTime now = sekarang();
   if (!waktuValid(now) || !waktuTerpercaya()) return;
-  if (detikDari(now) - jadwal[i] >= BATAS_TERLEWAT) {
+  if (detikDari(now) - jadwal[i] >= 60) {
     setLewati(i, true);
-    Serial.printf("[%s] jendela minum hari ini sudah lewat, tidak dihitung terlewat\n", NAMA[i]);
+    Serial.printf("[%s] jam jadwal sudah lewat, berlaku mulai besok\n", NAMA[i]);
   }
 }
 

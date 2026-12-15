@@ -133,9 +133,20 @@ void terapkanJadwalDariServer(int i, const String& nilai, bool resetStatus) {
   if (baru != jadwal[i]) {
     jadwal[i] = baru;
     pref.putLong(KUNCI_PREF[i], baru);
+    // Jam baru sama dengan/setelah jam sekarang: berlaku hari ini. Status kembali Menunggu dan
+    // riwayat hari ini sekat ini dihapus (juga jika sudah tercatat).
+    // Jam baru sudah lewat: berlaku besok (tandaiJikaJendelaLewat). Hasil hari ini tetap disimpan;
+    // sekat yang belum punya hasil kembali Menunggu tanpa alarm.
     if (resetStatus) {
-      ubahStatus(i, MENUNGGU);
-      hapusRiwayatHariIni(i);
+      DateTime now = sekarang();
+      bool waktuOk = waktuValid(now) && waktuTerpercaya();
+      bool berlakuHariIni = !waktuOk || detikDari(now) - baru < 60;
+      if (berlakuHariIni) {
+        ubahStatus(i, MENUNGGU);
+        hapusRiwayatHariIni(i);
+      } else if (status[i] == MENUNGGU || status[i] == ALARM) {
+        ubahStatus(i, MENUNGGU);
+      }
     }
     tandaiJikaJendelaLewat(i);
     Serial.printf("Jadwal %s diperbarui dari Firebase = %s (reset=%d)\n",
