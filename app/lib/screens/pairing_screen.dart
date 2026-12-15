@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import '../services/app_controller.dart';
 import '../services/theme_controller.dart';
 import '../theme/medimind_theme.dart';
+import '../widgets/mm_widgets.dart';
 
-/// Layar 2: Tambah kotak MediMind menggunakan ID kotak & kode pairing 6 angka.
+/// Layar 2: Tambah kotak MediMind dengan ID kotak dan kode pairing 6 angka dari layar OLED.
 class PairingScreen extends StatefulWidget {
   const PairingScreen({
     super.key,
@@ -31,6 +32,15 @@ class _PairingScreenState extends State<PairingScreen> {
   static final _codeRegex = RegExp(r'^\d{6}$');
 
   @override
+  void initState() {
+    super.initState();
+    // Error dari layar lain (mis. aksi sebelum logout) tidak relevan di sini.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.clearError();
+    });
+  }
+
+  @override
   void dispose() {
     _idController.dispose();
     _codeController.dispose();
@@ -40,13 +50,11 @@ class _PairingScreenState extends State<PairingScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final ok = await widget.controller.pairDevice(
-      _idController.text,
-      _codeController.text,
+      _idController.text.trim().toUpperCase(),
+      _codeController.text.trim(),
     );
     if (!mounted) return;
-    if (ok && widget.allowBack) {
-      Navigator.of(context).pop();
-    }
+    if (ok && widget.allowBack) Navigator.of(context).pop();
   }
 
   void _isiContohDemo() {
@@ -57,13 +65,15 @@ class _PairingScreenState extends State<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
     final busy = widget.controller.isBusy;
     final error = widget.controller.errorMessage;
+    final notice = widget.controller.noticeMessage;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tambah Kotak MediMind'),
+        title: const Text('Tambah kotak'),
         actions: [
           if (widget.themeController != null)
             IconButton(
@@ -86,7 +96,7 @@ class _PairingScreenState extends State<PairingScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
@@ -94,137 +104,172 @@ class _PairingScreenState extends State<PairingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.asset(
-                          'assets/icon/medimind_logo.png',
-                          width: 68,
-                          height: 68,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Hubungkan Kotak Obat',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text('Hubungkan kotak obat', style: text.headlineMedium),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Nyalakan kotak MediMind dan pastikan terhubung ke WiFi. '
-                      'Lihat ID kotak dan kode pairing 6 angka di layar OLED kotak.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        'Nyalakan kotak dan sambungkan ke WiFi. ID kotak dan kode pairing muncul di layar kecil kotak.',
+                        style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _idController,
-                      textCapitalization: TextCapitalization.characters,
-                      textInputAction: TextInputAction.next,
-                      style: const TextStyle(fontFeatures: tabularFigures),
-                      decoration: const InputDecoration(
-                        labelText: 'ID Kotak',
-                        hintText: 'MM-A1B2C3',
-                        prefixIcon: Icon(Icons.qr_code_2_rounded),
-                      ),
-                      onChanged: (val) {
-                        final upper = val.toUpperCase();
-                        if (upper != val) {
-                          _idController.value = TextEditingValue(
-                            text: upper,
-                            selection: TextSelection.collapsed(
-                              offset: upper.length,
-                            ),
-                          );
-                        }
-                      },
-                      validator: (value) {
-                        final clean = (value ?? '').trim().toUpperCase();
-                        if (!_idRegex.hasMatch(clean)) {
-                          return 'Format ID harus MM-XXXXXX (contoh: MM-A1B2C3).';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => busy ? null : _submit(),
-                      style: const TextStyle(fontFeatures: tabularFigures),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      decoration: const InputDecoration(
-                        labelText: 'Kode Pairing (6 angka)',
-                        hintText: '482915',
-                        prefixIcon: Icon(Icons.pin_outlined),
-                        counterText: '',
-                      ),
-                      validator: (value) {
-                        if (!_codeRegex.hasMatch((value ?? '').trim())) {
-                          return 'Masukkan kode pairing 6 digit angka.';
-                        }
-                        return null;
-                      },
-                    ),
-                    if (widget.controller.isDemoMode) ...[
-                      const SizedBox(height: 12),
-                      TextButton.icon(
-                        onPressed: busy ? null : _isiContohDemo,
-                        icon: const Icon(Icons.auto_fix_high_rounded),
-                        label: const Text(
-                          'Isi Contoh Demo (MM-A1B2C3 / 482915)',
-                        ),
-                      ),
-                    ],
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: colors.error.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Text(
-                          error,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onErrorContainer,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                    if (notice != null) ...[
+                      const SizedBox(height: 16),
+                      NoteBox(
+                        text: notice,
+                        icon: Icons.info_outline_rounded,
+                        pair: context.mm.menunggu,
                       ),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: busy ? null : _submit,
-                      child: busy
-                          ? SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: colors.onPrimary,
+                    const _OledPreview(),
+                    const SizedBox(height: 20),
+                    MMCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _idController,
+                            textCapitalization: TextCapitalization.characters,
+                            textInputAction: TextInputAction.next,
+                            style: text.bodyLarge?.copyWith(fontFeatures: tabularFigures),
+                            inputFormatters: [
+                              TextInputFormatter.withFunction(
+                                (oldV, newV) => newV.copyWith(text: newV.text.toUpperCase()),
                               ),
-                            )
-                          : const Text('Hubungkan Kotak'),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'ID kotak',
+                              hintText: 'MM-A1B2C3',
+                              prefixIcon: Icon(Icons.inventory_2_outlined),
+                            ),
+                            validator: (v) => _idRegex.hasMatch((v ?? '').trim().toUpperCase())
+                                ? null
+                                : 'Format ID: MM- lalu 6 huruf/angka, contoh MM-A1B2C3.',
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _codeController,
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => busy ? null : _submit(),
+                            style: text.bodyLarge?.copyWith(
+                              fontFeatures: tabularFigures,
+                              letterSpacing: 2,
+                            ),
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(
+                              labelText: 'Kode pairing',
+                              hintText: '6 angka',
+                              prefixIcon: Icon(Icons.pin_outlined),
+                              counterText: '',
+                            ),
+                            validator: (v) => _codeRegex.hasMatch((v ?? '').trim())
+                                ? null
+                                : 'Masukkan 6 angka kode pairing dari layar kotak.',
+                          ),
+                          if (error != null) ...[
+                            const SizedBox(height: 14),
+                            NoteBox.error(context, error),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: busy ? null : _submit,
+                            child: busy
+                                ? SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: scheme.onPrimary,
+                                    ),
+                                  )
+                                : const Text('Hubungkan kotak'),
+                          ),
+                          if (widget.controller.isDemoMode) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: busy ? null : _isiContohDemo,
+                              icon: const Icon(Icons.auto_fix_high_rounded),
+                              label: const Text('Isi contoh demo'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Gambaran layar OLED kotak: menunjukkan di mana ID dan kode pairing tampil.
+class _OledPreview extends StatelessWidget {
+  const _OledPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final mm = context.mm;
+    final text = Theme.of(context).textTheme;
+    const mono = TextStyle(
+      fontFamily: 'monospace',
+      color: Color(0xFFE8F4FF),
+      fontFeatures: tabularFigures,
+    );
+
+    return Semantics(
+      label: 'Contoh layar kotak: ID kotak MM-A1B2C3, kode pairing 482915',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: mm.sunken,
+          borderRadius: BorderRadius.circular(MediMindRadius.card),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 148,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B0D10),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF2B2F36), width: 3),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('PAIRING KOTAK', style: mono.copyWith(fontSize: 11)),
+                  const SizedBox(height: 6),
+                  Text('ID  : MM-A1B2C3', style: mono.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text('KODE: 482915', style: mono.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Di layar kotak', style: text.titleSmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Salin baris ID dan KODE. Tulisan ini muncul selama kotak belum terhubung ke akun.',
+                    style: text.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

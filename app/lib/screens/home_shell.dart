@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../services/app_controller.dart';
 import '../services/theme_controller.dart';
+import '../theme/medimind_theme.dart';
 import 'dashboard_screen.dart';
 import 'history_screen.dart';
 import 'schedule_screen.dart';
 import 'settings_screen.dart';
 import 'statistics_screen.dart';
 
-/// Kerangka navigasi responsif Material 3 (NavigationBar di ponsel, NavigationRail di layar lebar).
+/// Kerangka navigasi Material 3: NavigationBar di ponsel, NavigationRail di layar lebar.
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -28,23 +29,23 @@ class _HomeShellState extends State<HomeShell> {
 
   static const List<NavigationDestination> _destinations = [
     NavigationDestination(
-      icon: Icon(Icons.dashboard_outlined),
-      selectedIcon: Icon(Icons.dashboard_rounded),
-      label: 'Beranda',
+      icon: Icon(Icons.today_outlined),
+      selectedIcon: Icon(Icons.today_rounded),
+      label: 'Hari ini',
     ),
     NavigationDestination(
-      icon: Icon(Icons.alarm_outlined),
-      selectedIcon: Icon(Icons.alarm_rounded),
+      icon: Icon(Icons.schedule_outlined),
+      selectedIcon: Icon(Icons.schedule_rounded),
       label: 'Jadwal',
     ),
     NavigationDestination(
-      icon: Icon(Icons.history_outlined),
-      selectedIcon: Icon(Icons.history_rounded),
+      icon: Icon(Icons.event_note_outlined),
+      selectedIcon: Icon(Icons.event_note_rounded),
       label: 'Riwayat',
     ),
     NavigationDestination(
-      icon: Icon(Icons.bar_chart_outlined),
-      selectedIcon: Icon(Icons.bar_chart_rounded),
+      icon: Icon(Icons.insights_outlined),
+      selectedIcon: Icon(Icons.insights_rounded),
       label: 'Statistik',
     ),
     NavigationDestination(
@@ -53,6 +54,8 @@ class _HomeShellState extends State<HomeShell> {
       label: 'Setelan',
     ),
   ];
+
+  void _pilih(int index) => setState(() => _selectedIndex = index);
 
   @override
   Widget build(BuildContext context) {
@@ -72,8 +75,7 @@ class _HomeShellState extends State<HomeShell> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isExpanded = constraints.maxWidth >= 600;
-        if (isExpanded) {
+        if (constraints.maxWidth >= 600) {
           return Scaffold(
             body: SafeArea(
               child: Row(
@@ -81,9 +83,7 @@ class _HomeShellState extends State<HomeShell> {
                   NavigationRail(
                     selectedIndex: _selectedIndex,
                     labelType: NavigationRailLabelType.all,
-                    onDestinationSelected: (index) {
-                      setState(() => _selectedIndex = index);
-                    },
+                    onDestinationSelected: _pilih,
                     destinations: [
                       for (final d in _destinations)
                         NavigationRailDestination(
@@ -93,9 +93,14 @@ class _HomeShellState extends State<HomeShell> {
                         ),
                     ],
                   ),
-                  const VerticalDivider(width: 1),
+                  VerticalDivider(width: 1, color: context.mm.hairline),
                   Expanded(
-                    child: IndexedStack(index: _selectedIndex, children: pages),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: IndexedStack(index: _selectedIndex, children: pages),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -105,12 +110,15 @@ class _HomeShellState extends State<HomeShell> {
 
         return Scaffold(
           body: IndexedStack(index: _selectedIndex, children: pages),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() => _selectedIndex = index);
-            },
-            destinations: _destinations,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.mm.hairline)),
+            ),
+            child: NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _pilih,
+              destinations: _destinations,
+            ),
           ),
         );
       },

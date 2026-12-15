@@ -42,6 +42,14 @@ class _FakeFirebaseLikeRepository implements MediMindRepository {
 
   void emitDevice(PerangkatMediMind? device) => _deviceController.add(device);
 
+  void emitDeviceError(Object err) => _deviceController.addError(err);
+
+  void emitAuthError(Object err) => _authController.addError(err);
+
+  /// Dipanggil saat logout/unpair untuk meniru urutan event Firebase sungguhan.
+  void Function()? onLogout;
+  void Function(String id)? onUnpair;
+
   @override
   Future<void> login(String email, String password) async {}
 
@@ -52,13 +60,17 @@ class _FakeFirebaseLikeRepository implements MediMindRepository {
   Future<void> register(String nama, String email, String password) async {}
 
   @override
-  Future<void> logout() async {}
+  Future<void> logout() async {
+    onLogout?.call();
+  }
 
   @override
   Future<void> pairDevice(String idKotak, String pairCode) async {}
 
   @override
-  Future<void> unpairDevice(String idKotak) async {}
+  Future<void> unpairDevice(String idKotak) async {
+    onUnpair?.call(idKotak);
+  }
 
   @override
   Future<void> updateJadwal(String idKotak, JadwalHarian jadwal) async {}
@@ -130,7 +142,7 @@ void main() {
     expect(controller.device, isNull);
     expect(controller.user?.primaryDeviceId, isNull);
     expect(
-      controller.errorMessage,
+      controller.noticeMessage,
       contains('MM-000843 telah dilepas dari perangkat'),
     );
 
@@ -240,5 +252,100 @@ void main() {
       formatTerakhirAktif(lebihCepat2Detik, sekarang: now),
       'Baru saja',
     );
+  });
+
+  group('State logout dan lepas pairing', () {
+    const userDenganKotak = ProfilPengguna(
+      uid: 'uid-keluarga',
+      nama: 'Syahril',
+      email: 'keluarga@medimind.id',
+      deviceIds: ['MM-000843'],
+    );
+    PerangkatMediMind kotak({String? owner = 'uid-keluarga'}) => PerangkatMediMind(
+          id: 'MM-000843',
+          owner: owner,
+          online: true,
+          lastSeen: DateTime(2026, 12, 14, 12, 30),
+          jadwal: JadwalHarian.defaultJadwal(),
+          status: StatusHarian.initial(),
+          riwayat: const [],
+        );
+
+    Future<(AppController, _FakeFirebaseLikeRepository)> siapkan() async {
+      final repo = _FakeFirebaseLikeRepository();
+      final controller = AppController(
+        repository: repo,
+        notificationService: NotificationService(),
+      );
+      repo.emitUser(userDenganKotak);
+      await Future<void>.delayed(Duration.zero);
+      repo.emitDevice(kotak());
+      await Future<void>.delayed(Duration.zero);
+      return (controller, repo);
+    }
+
+    test('logout tidak menampilkan error permission-denied dari listener lama', () async {
+      final (controller, repo) = await siapkan();
+      repo.onLogout = () {
+        // Firebase mencabut izin sebelum authStateChanges mengirim null.
+        repo.emitDeviceError(Exception(
+            '[firebase_database/permission-denied] permission_denied at /devices/MM-000843'));
+        repo.emitAuthError(Exception(
+            '[firebase_database/permission-denied] permission_denied at /users/uid-keluarga'));
+      };
+
+      await controller.logout();
+      repo.emitUser(null);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.user, isNull);
+      expect(controller.errorMessage, isNull);
+      expect(controller.noticeMessage, isNull);
+      expect(repo.detachedDeviceIds, isEmpty);
+
+      controller.dispose();
+      repo.dispose();
+    });
+
+    test('lepas pairing oleh pengguna tidak dianggap pelepasan jarak jauh', () async {
+      final (controller, repo) = await siapkan();
+      repo.onUnpair = (_) {
+        // Setelah owner dihapus, listener kotak lama menerima owner null / izin ditolak.
+        repo.emitDevice(kotak(owner: null));
+        repo.emitDeviceError(Exception('permission-denied'));
+      };
+
+      final ok = await controller.unpairCurrentDevice();
+      repo.emitUser(const ProfilPengguna(
+        uid: 'uid-keluarga',
+        nama: 'Syahril',
+        email: 'keluarga@medimind.id',
+        deviceIds: [],
+      ));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(ok, isTrue);
+      expect(controller.errorMessage, isNull);
+      expect(controller.noticeMessage, 'Kotak MM-000843 sudah dilepas dari akun Anda.');
+      expect(controller.device, isNull);
+      expect(controller.statusMuat, StatusMuatKotak.tidakAda);
+      expect(repo.detachedDeviceIds, isEmpty);
+
+      controller.dispose();
+      repo.dispose();
+    });
+
+    test('error jaringan tampil sebagai pesan ramah dan bisa dicoba lagi', () async {
+      final (controller, repo) = await siapkan();
+      repo.emitDeviceError(Exception('[firebase_database/unavailable] network error'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.statusMuat, StatusMuatKotak.gagal);
+      expect(controller.errorMessage, contains('Tidak dapat terhubung ke server'));
+      expect(controller.errorMessage, isNot(contains('firebase')));
+
+      controller.dispose();
+      repo.dispose();
+    });
   });
 }

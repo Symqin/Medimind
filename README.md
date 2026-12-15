@@ -8,7 +8,7 @@
 
 Sistem pemantau kepatuhan minum obat keluarga berbasis **ESP32 Dev Module**, **Firebase (Spark / Gratis)**, dan **aplikasi Flutter (Android & Web)** untuk proyek **Sistem Benam** — UIN Syarif Hidayatullah Jakarta.
 
-![Platform](https://img.shields.io/badge/Hardware-ESP32%20Dev%20Module-0D5C54?style=flat-square)
+![Platform](https://img.shields.io/badge/Hardware-ESP32%20Dev%20Module-0B7F5E?style=flat-square)
 ![App](https://img.shields.io/badge/Mobile-Flutter%20%28Android%207.0%2B%29-02569B?style=flat-square)
 ![Backend](https://img.shields.io/badge/Cloud-Firebase%20Spark%20%28Gratis%29-F57C00?style=flat-square)
 ![Release](https://img.shields.io/badge/Release-v1.0.0-16A34A?style=flat-square)
@@ -60,9 +60,9 @@ Seluruh logika jadwal dan alarm berjalan lokal di ESP32 (**offline-first** mengg
 - **Autentikasi Keluarga:** Login & Daftar dengan **Email/Password** atau **Masuk dengan Google** (logo resmi Google 4 warna, Android Credential Manager). Otomatis jatuh ke **Mode Demo Lokal** jika Firebase belum terhubung.
 - **Isolasi Jadwal & Riwayat Per Akun:** jadwal (`users/{uid}/jadwal`) dan riwayat harian (`users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`, maks 3 dosis/hari) terpisah per akun tanpa mencampur data akun lain di kotak yang sama.
 - **Pairing 6 Digit & Auto-Unpair:** hubungkan kotak `MM-XXXXXX` dari layar OLED; aplikasi otomatis kembali ke layar Tambah Kotak saat kotak dilepas dari tombol fisik hardware.
-- **Beranda Real-Time & Auto-Offline:** otomatis menandai kotak **Offline** bila detak jantung `lastSeen` berhenti `> 90 detik` (disegarkan tiap 15 detik, toleransi selisih jam `-120 dtk`), dilengkapi kartu **Kontrol Buzzer 2 arah** yang selalu tampil di Beranda.
+- **Layar Hari ini Real-Time & Auto-Offline:** otomatis menandai kotak **Offline** bila detak jantung `lastSeen` berhenti `> 90 detik` (disegarkan tiap 15 detik, toleransi selisih jam `-120 dtk`), dilengkapi tombol **Diamkan buzzer 2 arah** yang selalu tampil di layar Hari ini (aktif saat alarm).
 - **Atur Jadwal, Riwayat, & Statistik Kepatuhan (Deterministik, Bukan AI):** ubah jadwal 24 jam WIB (otomatis mereset status & riwayat hari ini pada sekat yang diubah), notifikasi lokal (`flutter_local_notifications`), grafik batang `fl_chart`, kepatuhan 7/30 hari, rata-rata keterlambatan, dan *streak*.
-- **Tema Hangat & Pengalih Tema:** desain **Warm Linen & Deep Botanical Pine** (Terang) serta **Deep Obsidian Pine** (Gelap) dengan font **`Plus Jakarta Sans`**, tombol cepat 1-tap, dan pilihan persisten `Sistem / Terang / Gelap`.
+- **Tema Hangat & Pengalih Tema:** palet klinis: putih kehijauan, kartu putih lembut, dan satu warna aksi mint segar (Terang) serta hijau malam (Gelap) dengan font **`Figtree`**, dan pilihan persisten `Sistem / Terang / Gelap`.
 
 ---
 
@@ -73,17 +73,17 @@ Aplikasi Android siap pasang tersedia di **[GitHub Releases](https://github.com/
 | Spesifikasi Rilis | Detail |
 |---|---|
 | **Versi Aplikasi** | `v1.0.0` (`versionCode: 1`) |
-| **Tanggal Rilis** | 14 Desember 2026 |
+| **Tanggal Rilis** | 15 Desember 2026 |
 | **Nama Paket (`applicationId`)** | `com.medimind.medimind` |
 | **Minimum OS Android** | **Android 7.0 Nougat (API 24)** atau lebih baru |
-| **File & Ukuran APK** | `app-release.apk` (`~53.1 MB`, universal ABI) |
+| **File & Ukuran APK** | `app-release.apk` (`~51.6 MB`, universal ABI) |
 | **Izin Aplikasi** | `INTERNET`, `POST_NOTIFICATIONS` (notifikasi lokal Android 13+) |
 | **Kompatibilitas Firmware** | [`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino) (FirebaseClient v2.1+, boot sync & self-heal riwayat) |
 
 ### Yang Termasuk di Rilis `v1.0.0`
 - Login **Email/Password** & **Masuk dengan Google**, pairing 6 digit, dan **auto-unpair** dari tombol hardware.
 - Isolasi **jadwal & riwayat per akun** (maks 1 entri/sekat/hari, 3 dosis/hari) dengan statistik kepatuhan deterministik (`fl_chart`).
-- Beranda *real-time* dengan deteksi otomatis **Offline** (`> 90 detik`), toleransi selisih jam RTC, **Kontrol Buzzer 2 arah**, notifikasi lokal, dan tema Terang/Gelap/Sistem.
+- Layar Hari ini *real-time* dengan deteksi otomatis **Offline** (`> 90 detik`), toleransi selisih jam RTC, **Diamkan buzzer 2 arah**, notifikasi lokal, dan tema Terang/Gelap/Sistem.
 
 ### Cara Instalasi di HP Android
 1. Unduh **`app-release.apk`** dari **[GitHub Releases](https://github.com/Symqin/Medimind/releases)** (atau hasil build lokal di `app/build/app/outputs/flutter-apk/app-release.apk`).
@@ -202,9 +202,9 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 | Pemeriksaan | Hasil |
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
-| `flutter test` | 9/9 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
+| `flutter test` | 12/12 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
 | `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.438 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
-| `flutter build apk --release` | Sukses — `app-release.apk` (`53.1 MB`, Android minSdk 24 / Android 7.0+) |
+| `flutter build apk --release` | Sukses — `app-release.apk` (`51.6 MB`, Android minSdk 24 / Android 7.0+) |
 | `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin baca/tulis ESP32 pada `users/$uid/riwayat`) |
 
 ---

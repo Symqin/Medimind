@@ -37,7 +37,7 @@ void main() {
     expect(themeController.mode, ThemeMode.dark);
   });
 
-  testWidgets('Dashboard selalu menampilkan tombol Diamkan Buzzer', (
+  testWidgets('Hari ini selalu menampilkan tombol Diamkan buzzer', (
     WidgetTester tester,
   ) async {
     final repo = DemoMediMindRepository(startLoggedIn: true);
@@ -53,20 +53,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Alarm Buzzer Berbunyi'), findsOneWidget);
-    expect(find.text('Diamkan Buzzer'), findsOneWidget);
+    expect(find.textContaining('Waktunya minum obat'), findsOneWidget);
+    expect(find.text('Diamkan buzzer'), findsOneWidget);
 
-    await tester.tap(find.text('Diamkan Buzzer'));
+    await tester.tap(find.text('Diamkan buzzer'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Alarm Aktif (Buzzer Diam)'), findsOneWidget);
-    expect(find.text('Buzzer Sudah Diam'), findsOneWidget);
+    expect(find.text('Buzzer sudah diam'), findsOneWidget);
 
     await repo.simulasiStatus('MM-A1B2C3', Sekat.siang, StatusSekat.tepatWaktu);
     await tester.pumpAndSettle();
 
-    expect(find.text('Kontrol Buzzer'), findsOneWidget);
-    final muteTextFinder = find.text('Diamkan Buzzer');
+    expect(find.textContaining('Tombol aktif saat alarm berbunyi'), findsOneWidget);
+    final muteTextFinder = find.text('Diamkan buzzer');
     expect(muteTextFinder, findsOneWidget);
 
     final button = tester.widget<ButtonStyleButton>(

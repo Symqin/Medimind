@@ -70,16 +70,18 @@ flutter:
     - assets/icon/google_logo.png
 
   fonts:
-    - family: PlusJakartaSans
+    - family: Figtree
       fonts:
-        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/Figtree-Regular.ttf
           weight: 400
-        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+        - asset: assets/fonts/Figtree-Medium.ttf
           weight: 500
-        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+        - asset: assets/fonts/Figtree-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+        - asset: assets/fonts/Figtree-Bold.ttf
           weight: 700
+        - asset: assets/fonts/Figtree-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -116,10 +118,10 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/icon/medimind_logo.png"
-  adaptive_icon_background: "#0F766E"
-  adaptive_icon_foreground: "assets/icon/medimind_logo.png"
+  adaptive_icon_background: "#F4FAF7"
+  adaptive_icon_foreground: "assets/icon/medimind_logo_foreground.png"
   web:
     generate: true
     image_path: "assets/icon/medimind_logo.png"
-    background_color: "#0F766E"
-    theme_color: "#0F766E"
+    background_color: "#F4FAF7"
+    theme_color: "#0B7F5E"

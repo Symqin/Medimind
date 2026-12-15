@@ -114,10 +114,11 @@ users/{uid}
 
 Package utama: `firebase_core`, `firebase_auth`, `firebase_database`, `google_sign_in`, `fl_chart`, `flutter_local_notifications`.
 
-Layar (7):
+Layar (7), navigasi bawah `Hari ini`, `Jadwal`, `Riwayat`, `Statistik`, `Setelan`. Sistem visual di `DESIGN.md`
+(putih klinis kehijauan, kartu putih, satu warna aksi mint, alarm oranye, font Figtree):
 1. Login dan daftar (email + password, atau akun Google)
 2. Tambah kotak (ketik ID + kode pairing 6 angka)
-3. Dashboard (status 3 sekat realtime, online/offline, terakhir dibuka, tombol Diamkan Buzzer saat alarm)
+3. Hari ini / dashboard (status 3 sekat realtime, online/offline, terakhir dibuka, garis hari, tombol Diamkan buzzer aktif saat alarm)
 4. Atur jadwal (time picker per sekat, ditulis ke `devices/{id}/jadwal`)
 5. Riwayat (per hari)
 6. Statistik kepatuhan

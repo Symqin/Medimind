@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../services/app_controller.dart';
 import '../services/theme_controller.dart';
 import '../theme/medimind_theme.dart';
+import '../utils/date_format_id.dart';
+import '../widgets/mm_widgets.dart';
 import 'pairing_screen.dart';
 
-/// Layar 7: Pengaturan (tampilan tema, profil keluarga, lepas pairing kotak, keluar akun).
+/// Layar 7: Setelan (profil, tampilan, kotak terpasang, lepas pairing, keluar).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -16,239 +18,287 @@ class SettingsScreen extends StatelessWidget {
   final AppController controller;
   final ThemeController themeController;
 
-  Future<void> _konfirmasiLepasPairing(BuildContext context) async {
-    final confirm = await showDialog<bool>(
+  Future<bool> _konfirmasi(
+    BuildContext context, {
+    required String judul,
+    required String isi,
+    required String aksi,
+  }) async {
+    final scheme = Theme.of(context).colorScheme;
+    final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Lepas Pairing Kotak?'),
-        content: const Text(
-          'Kotak obat ini akan dilepas dari akun Anda dan perlu dipasangkan ulang dengan kode pairing jika ingin dihubungkan kembali. Jadwal dan riwayat Anda tetap tersimpan di akun ini.',
-        ),
+        title: Text(judul),
+        content: Text(isi),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Batal'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+              minimumSize: const Size(64, 48),
+            ),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Lepas Pairing'),
+            child: Text(aksi),
           ),
         ],
       ),
     );
-    if (confirm == true) {
-      await controller.unpairCurrentDevice();
-    }
-  }
-
-  Future<void> _konfirmasiKeluar(BuildContext context) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Keluar dari Akun?'),
-        content: const Text(
-          'Anda harus masuk kembali menggunakan Email atau akun Google untuk memantau kotak obat.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
-    );
-    if (confirm == true) {
-      await controller.logout();
-    }
+    return ok == true;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final text = theme.textTheme;
+    final scheme = theme.colorScheme;
+    final mm = context.mm;
     final user = controller.user;
     final device = controller.device;
     final busy = controller.isBusy;
+    final nama = (user?.nama ?? '').trim();
+    final inisial = nama.isEmpty ? '?' : nama.characters.first.toUpperCase();
+    final online = device?.isOnlineSekarang() ?? false;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pengaturan')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          Text(
-            'Tampilan Aplikasi',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.primary,
-            ),
+    return MMPage(
+      title: 'Setelan',
+      children: [
+        MMCard(
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  inisial,
+                  style: text.titleLarge?.copyWith(color: scheme.onPrimaryContainer),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nama.isEmpty ? 'Tanpa nama' : nama,
+                      style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      user?.email ?? '-',
+                      style: text.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (controller.isDemoMode)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: mm.sunken,
+                    borderRadius: BorderRadius.circular(MediMindRadius.pill),
+                  ),
+                  child: Text('Mode demo', style: text.labelMedium),
+                ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Tema Warna',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+        ),
+        const SectionTitle('Tampilan'),
+        MMCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Tema', style: text.titleSmall),
+              const SizedBox(height: 4),
+              Text('Ikuti pengaturan HP, atau pilih terang atau gelap.', style: text.bodySmall),
+              const SizedBox(height: 14),
+              SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                    label: Text('Sistem'),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Pilih tampilan terang (Warm Linen), gelap (Obsidian Pine), atau ikuti pengaturan sistem HP.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    icon: Icon(Icons.light_mode_rounded, size: 18),
+                    label: Text('Terang'),
                   ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                        label: Text('Sistem'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        icon: Icon(Icons.light_mode_rounded, size: 18),
-                        label: Text('Terang'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        icon: Icon(Icons.dark_mode_rounded, size: 18),
-                        label: Text('Gelap'),
-                      ),
-                    ],
-                    selected: {themeController.mode},
-                    onSelectionChanged: (modes) {
-                      themeController.setMode(modes.first);
-                    },
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    icon: Icon(Icons.dark_mode_rounded, size: 18),
+                    label: Text('Gelap'),
                   ),
                 ],
+                selected: {themeController.mode},
+                onSelectionChanged: (m) => themeController.setMode(m.first),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 20),
-          Text(
-            'Profil Keluarga',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.primary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 6,
-              ),
-              leading: CircleAvatar(
-                backgroundColor: colors.primaryContainer,
-                child: Icon(
-                  Icons.person_rounded,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-              title: Text(
-                user?.nama ?? '-',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(user?.email ?? '-'),
-              trailing: Chip(
-                label: Text(controller.isDemoMode ? 'Mode Demo' : 'Firebase'),
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Perangkat Kotak Obat',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.primary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.medical_services_outlined),
-                  title: const Text('Kotak Terpasang'),
-                  subtitle: Text(
-                    device == null
-                        ? 'Tidak ada kotak'
-                        : '${device.id} (${device.online ? "Online" : "Offline"})',
-                    style: const TextStyle(fontFeatures: tabularFigures),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.add_link_rounded),
-                  title: const Text('Tambah / Ganti Kotak'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: busy
-                      ? null
-                      : () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PairingScreen(
-                                controller: controller,
-                                themeController: themeController,
-                                allowBack: true,
-                              ),
+        ),
+        const SectionTitle('Kotak obat'),
+        MMCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
+                child: Row(
+                  children: [
+                    const MediMindMark(size: 44),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            device?.id ?? 'Tidak ada kotak',
+                            style: text.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: tabularFigures,
                             ),
-                          );
-                        },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(
-                    Icons.link_off_rounded,
-                    color: colors.error,
-                  ),
-                  title: Text(
-                    'Lepas Pairing Kotak',
-                    style: TextStyle(color: colors.error),
-                  ),
-                  onTap: (busy || device == null)
-                      ? null
-                      : () => _konfirmasiLepasPairing(context),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Sesi Akun',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.primary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              leading: Icon(Icons.logout_rounded, color: colors.error),
-              title: Text(
-                'Keluar',
-                style: TextStyle(
-                  color: colors.error,
-                  fontWeight: FontWeight.w600,
+                          ),
+                          Text(
+                            device == null
+                                ? 'Hubungkan kotak untuk mulai memantau'
+                                : '${online ? 'Online' : 'Offline'} · terakhir aktif ${formatTerakhirAktif(device.lastSeen).toLowerCase()}',
+                            style: text.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (device != null)
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: online ? mm.online : mm.menunggu.solid,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              onTap: busy ? null : () => _konfirmasiKeluar(context),
-            ),
+              const Divider(height: 1),
+              _Aksi(
+                icon: Icons.add_link_rounded,
+                label: 'Tambah atau ganti kotak',
+                onTap: busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PairingScreen(
+                              controller: controller,
+                              themeController: themeController,
+                              allowBack: true,
+                            ),
+                          ),
+                        ),
+              ),
+              const Divider(height: 1, indent: 58),
+              _Aksi(
+                icon: Icons.link_off_rounded,
+                label: 'Lepas pairing kotak',
+                destructive: true,
+                onTap: (busy || device == null)
+                    ? null
+                    : () async {
+                        final ok = await _konfirmasi(
+                          context,
+                          judul: 'Lepas pairing kotak?',
+                          isi:
+                              'Kotak ini akan dilepas dari akun Anda. Untuk menghubungkannya lagi, Anda perlu kode pairing baru dari layar kotak. Jadwal dan riwayat tetap tersimpan di akun.',
+                          aksi: 'Lepas pairing',
+                        );
+                        if (!ok) return;
+                        final berhasil = await controller.unpairCurrentDevice();
+                        if (!berhasil && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(controller.errorMessage ??
+                                'Kotak gagal dilepas. Coba lagi.'),
+                          ));
+                        }
+                      },
+              ),
+            ],
           ),
-        ],
+        ),
+        const SectionTitle('Akun'),
+        MMCard(
+          padding: EdgeInsets.zero,
+          child: _Aksi(
+            icon: Icons.logout_rounded,
+            label: 'Keluar',
+            destructive: true,
+            onTap: busy
+                ? null
+                : () async {
+                    final ok = await _konfirmasi(
+                      context,
+                      judul: 'Keluar dari akun?',
+                      isi: 'Masuk lagi dengan email atau akun Google untuk kembali memantau kotak.',
+                      aksi: 'Keluar',
+                    );
+                    if (!ok) return;
+                    await controller.logout();
+                    final pesan = controller.errorMessage;
+                    if (pesan != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(pesan)),
+                      );
+                    }
+                  },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Aksi extends StatelessWidget {
+  const _Aksi({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = destructive ? scheme.error : scheme.onSurface;
+    return ListTile(
+      minTileHeight: 56,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      leading: Icon(icon, color: destructive ? scheme.error : scheme.onSurfaceVariant),
+      title: Text(
+        label,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
       ),
+      trailing: destructive
+          ? null
+          : Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+      onTap: onTap,
     );
   }
 }

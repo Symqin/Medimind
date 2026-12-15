@@ -5,20 +5,35 @@ import '../models/models.dart';
 /// Fitur font angka sejajar untuk jam (`HH:MM`), persentase, dan hitungan.
 const List<FontFeature> tabularFigures = [FontFeature.tabularFigures()];
 
-/// Pasangan warna foreground & container latar lembut untuk status/sekat.
+/// Radius bersama: kartu lembut, kontrol, dan kapsul.
+class MediMindRadius {
+  const MediMindRadius._();
+
+  static const double card = 24;
+  static const double control = 16;
+  static const double tile = 14;
+  static const double pill = 999;
+}
+
+/// Pasangan warna status: teks/ikon, latar lembut, garis, dan warna penuh (titik/grafik).
 class SemanticColorPair {
   const SemanticColorPair({
     required this.foreground,
     required this.container,
     required this.border,
+    required this.solid,
   });
 
   final Color foreground;
   final Color container;
   final Color border;
+  final Color solid;
 }
 
-/// Extension tema untuk warna status kepatuhan, sekat, dan Hero Card di Mode Terang & Gelap.
+/// Warna khusus MediMind di luar `ColorScheme`: status kepatuhan, dasar layar, dan kartu.
+///
+/// Aturan warna: mint (`colorScheme.primary`) hanya untuk hal yang bisa ditekan.
+/// `Waktunya minum` memakai oranye alarm agar tidak tertukar dengan hijau `Tepat waktu`.
 class MediMindColors extends ThemeExtension<MediMindColors> {
   const MediMindColors({
     required this.menunggu,
@@ -26,14 +41,12 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
     required this.tepatWaktu,
     required this.terlambat,
     required this.terlewat,
-    required this.pagi,
-    required this.siang,
-    required this.malam,
-    required this.heroBackground,
-    required this.heroBorder,
-    required this.heroForeground,
-    required this.heroMuted,
-    required this.heroChipBg,
+    required this.ground,
+    required this.card,
+    required this.sunken,
+    required this.hairline,
+    required this.cardShadow,
+    required this.online,
   });
 
   final SemanticColorPair menunggu;
@@ -41,110 +54,101 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
   final SemanticColorPair tepatWaktu;
   final SemanticColorPair terlambat;
   final SemanticColorPair terlewat;
-  final SemanticColorPair pagi;
-  final SemanticColorPair siang;
-  final SemanticColorPair malam;
 
-  final Color heroBackground;
-  final Color heroBorder;
-  final Color heroForeground;
-  final Color heroMuted;
-  final Color heroChipBg;
+  /// Dasar layar (putih klinis kehijauan / hijau malam).
+  final Color ground;
+
+  /// Permukaan kartu.
+  final Color card;
+
+  /// Permukaan cekung di dalam kartu (ubin ikon, pemilih jam, jalur grafik).
+  final Color sunken;
+
+  /// Garis pembagi tipis di dalam kartu.
+  final Color hairline;
+
+  /// Warna bayangan lembut kartu.
+  final Color cardShadow;
+
+  /// Titik status Online.
+  final Color online;
 
   static const light = MediMindColors(
     menunggu: SemanticColorPair(
-      foreground: Color(0xFF4B5550),
-      container: Color(0xFFEFECE4),
-      border: Color(0xFFD9D3C5),
+      foreground: Color(0xFF4D6158),
+      container: Color(0xFFECF3EF),
+      border: Color(0xFFD5E3DC),
+      solid: Color(0xFFAEC3B9),
     ),
     waktunyaMinum: SemanticColorPair(
-      foreground: Color(0xFFB45309),
-      container: Color(0xFFFEF3C7),
-      border: Color(0xFFFCD34D),
+      foreground: Color(0xFFB4410B),
+      container: Color(0xFFFDE8DA),
+      border: Color(0xFFF6C4A3),
+      solid: Color(0xFFEA580C),
     ),
     tepatWaktu: SemanticColorPair(
-      foreground: Color(0xFF0D5C54),
-      container: Color(0xFFD7ECE6),
-      border: Color(0xFF9CD4C6),
+      foreground: Color(0xFF2B6B22),
+      container: Color(0xFFE4F2DD),
+      border: Color(0xFFC2E0B6),
+      solid: Color(0xFF3B8A2E),
     ),
     terlambat: SemanticColorPair(
-      foreground: Color(0xFFB85D2B),
-      container: Color(0xFFFDF0E7),
-      border: Color(0xFFF3C6A8),
+      foreground: Color(0xFF7D5A00),
+      container: Color(0xFFFBF1CF),
+      border: Color(0xFFEEDB95),
+      solid: Color(0xFFD4A017),
     ),
     terlewat: SemanticColorPair(
-      foreground: Color(0xFFB91C1C),
-      container: Color(0xFFFEF2F2),
-      border: Color(0xFFFECACA),
+      foreground: Color(0xFFA8232C),
+      container: Color(0xFFFBE3E4),
+      border: Color(0xFFF2BFC2),
+      solid: Color(0xFFC8323A),
     ),
-    pagi: SemanticColorPair(
-      foreground: Color(0xFFB45309),
-      container: Color(0xFFFEF3C7),
-      border: Color(0xFFFDE68A),
-    ),
-    siang: SemanticColorPair(
-      foreground: Color(0xFF0369A1),
-      container: Color(0xFFE0F2FE),
-      border: Color(0xFFBAE6FD),
-    ),
-    malam: SemanticColorPair(
-      foreground: Color(0xFF4338CA),
-      container: Color(0xFFE6E8FF),
-      border: Color(0xFFC7CDFE),
-    ),
-    heroBackground: Color(0xFF0D5C54),
-    heroBorder: Color(0xFF09453F),
-    heroForeground: Color(0xFFFFFDF9),
-    heroMuted: Color(0xFFCAE7DF),
-    heroChipBg: Color(0xFF156E65),
+    ground: Color(0xFFF4FAF7),
+    card: Color(0xFFFFFFFF),
+    sunken: Color(0xFFE8F3EE),
+    hairline: Color(0xFFDDEBE4),
+    cardShadow: Color(0x1410261F),
+    online: Color(0xFF3B8A2E),
   );
 
   static const dark = MediMindColors(
     menunggu: SemanticColorPair(
-      foreground: Color(0xFFB9C6C1),
-      container: Color(0xFF1E2B27),
-      border: Color(0xFF2F423C),
+      foreground: Color(0xFFB2C6BC),
+      container: Color(0xFF1A2C25),
+      border: Color(0xFF2A4037),
+      solid: Color(0xFF4E6A5E),
     ),
     waktunyaMinum: SemanticColorPair(
-      foreground: Color(0xFFFCD34D),
-      container: Color(0xFF422306),
-      border: Color(0xFF8A4B08),
+      foreground: Color(0xFFFDBA8C),
+      container: Color(0xFF43200C),
+      border: Color(0xFF7A3B17),
+      solid: Color(0xFFF97316),
     ),
     tepatWaktu: SemanticColorPair(
-      foreground: Color(0xFF6EE7B7),
-      container: Color(0xFF0A3A31),
-      border: Color(0xFF146657),
+      foreground: Color(0xFFA6DA97),
+      container: Color(0xFF1A3314),
+      border: Color(0xFF2D5424),
+      solid: Color(0xFF6BBF5A),
     ),
     terlambat: SemanticColorPair(
-      foreground: Color(0xFFFDBA74),
-      container: Color(0xFF3E1B0A),
-      border: Color(0xFF8C411C),
+      foreground: Color(0xFFF0CF6A),
+      container: Color(0xFF382C08),
+      border: Color(0xFF634E15),
+      solid: Color(0xFFE5B931),
     ),
     terlewat: SemanticColorPair(
-      foreground: Color(0xFFFCA5A5),
-      container: Color(0xFF420D0D),
-      border: Color(0xFF8E2424),
+      foreground: Color(0xFFF7A1A5),
+      container: Color(0xFF441A1E),
+      border: Color(0xFF6E2C32),
+      solid: Color(0xFFE5646B),
     ),
-    pagi: SemanticColorPair(
-      foreground: Color(0xFFFCD34D),
-      container: Color(0xFF3E2208),
-      border: Color(0xFF703F0E),
-    ),
-    siang: SemanticColorPair(
-      foreground: Color(0xFF7DD3FC),
-      container: Color(0xFF0B354D),
-      border: Color(0xFF145275),
-    ),
-    malam: SemanticColorPair(
-      foreground: Color(0xFFA5B4FC),
-      container: Color(0xFF1B1F4A),
-      border: Color(0xFF31397A),
-    ),
-    heroBackground: Color(0xFF142E29),
-    heroBorder: Color(0xFF234D45),
-    heroForeground: Color(0xFFEEF5F2),
-    heroMuted: Color(0xFFA2C4BA),
-    heroChipBg: Color(0xFF1D4039),
+    ground: Color(0xFF0B1613),
+    card: Color(0xFF12221D),
+    sunken: Color(0xFF1A2E27),
+    hairline: Color(0xFF22382F),
+    cardShadow: Color(0x33000000),
+    online: Color(0xFF6BBF5A),
   );
 
   SemanticColorPair untukStatus(StatusSekat status) {
@@ -173,17 +177,6 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
     }
   }
 
-  SemanticColorPair untukSekat(Sekat sekat) {
-    switch (sekat) {
-      case Sekat.pagi:
-        return pagi;
-      case Sekat.siang:
-        return siang;
-      case Sekat.malam:
-        return malam;
-    }
-  }
-
   @override
   MediMindColors copyWith({
     SemanticColorPair? menunggu,
@@ -191,14 +184,12 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
     SemanticColorPair? tepatWaktu,
     SemanticColorPair? terlambat,
     SemanticColorPair? terlewat,
-    SemanticColorPair? pagi,
-    SemanticColorPair? siang,
-    SemanticColorPair? malam,
-    Color? heroBackground,
-    Color? heroBorder,
-    Color? heroForeground,
-    Color? heroMuted,
-    Color? heroChipBg,
+    Color? ground,
+    Color? card,
+    Color? sunken,
+    Color? hairline,
+    Color? cardShadow,
+    Color? online,
   }) {
     return MediMindColors(
       menunggu: menunggu ?? this.menunggu,
@@ -206,14 +197,12 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
       tepatWaktu: tepatWaktu ?? this.tepatWaktu,
       terlambat: terlambat ?? this.terlambat,
       terlewat: terlewat ?? this.terlewat,
-      pagi: pagi ?? this.pagi,
-      siang: siang ?? this.siang,
-      malam: malam ?? this.malam,
-      heroBackground: heroBackground ?? this.heroBackground,
-      heroBorder: heroBorder ?? this.heroBorder,
-      heroForeground: heroForeground ?? this.heroForeground,
-      heroMuted: heroMuted ?? this.heroMuted,
-      heroChipBg: heroChipBg ?? this.heroChipBg,
+      ground: ground ?? this.ground,
+      card: card ?? this.card,
+      sunken: sunken ?? this.sunken,
+      hairline: hairline ?? this.hairline,
+      cardShadow: cardShadow ?? this.cardShadow,
+      online: online ?? this.online,
     );
   }
 
@@ -224,205 +213,313 @@ class MediMindColors extends ThemeExtension<MediMindColors> {
   }
 }
 
-/// Tema Material 3 MediMind: "Warm Linen & Botanical Pine" (Light) dan "Obsidian Pine" (Dark).
+/// Akses singkat ke [MediMindColors] dari `BuildContext`.
+extension MediMindContext on BuildContext {
+  MediMindColors get mm =>
+      Theme.of(this).extension<MediMindColors>() ?? MediMindColors.light;
+}
+
+/// Tema Material 3 MediMind bernuansa klinis: putih kehijauan, kartu putih, satu warna aksi mint segar.
 class MediMindTheme {
   const MediMindTheme._();
 
-  static const String _fontFamily = 'PlusJakartaSans';
+  static const String fontFamily = 'Figtree';
 
   static const ColorScheme _lightScheme = ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF0D5C54),
+    primary: Color(0xFF0B7F5E),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFD7ECE6),
-    onPrimaryContainer: Color(0xFF073B35),
-    secondary: Color(0xFFB85D2B),
+    primaryContainer: Color(0xFFD8F2E8),
+    onPrimaryContainer: Color(0xFF04402F),
+    secondary: Color(0xFF4D6158),
     onSecondary: Color(0xFFFFFFFF),
-    secondaryContainer: Color(0xFFF8E7DC),
-    onSecondaryContainer: Color(0xFF57240A),
-    tertiary: Color(0xFF4338CA),
+    secondaryContainer: Color(0xFFECF3EF),
+    onSecondaryContainer: Color(0xFF10261F),
+    tertiary: Color(0xFF2B6B22),
     onTertiary: Color(0xFFFFFFFF),
-    tertiaryContainer: Color(0xFFE6E8FF),
-    onTertiaryContainer: Color(0xFF1E1B4B),
-    error: Color(0xFFB91C1C),
+    tertiaryContainer: Color(0xFFE4F2DD),
+    onTertiaryContainer: Color(0xFF173D11),
+    error: Color(0xFFC8323A),
     onError: Color(0xFFFFFFFF),
-    errorContainer: Color(0xFFFEF2F2),
-    onErrorContainer: Color(0xFF7F1D1D),
-    surface: Color(0xFFF6F4EF),
-    onSurface: Color(0xFF1A201E),
-    onSurfaceVariant: Color(0xFF5A6560),
-    surfaceContainerLowest: Color(0xFFFFFDF9),
-    surfaceContainerLow: Color(0xFFEFECE4),
-    surfaceContainer: Color(0xFFE8E4DA),
-    surfaceContainerHigh: Color(0xFFE0DBD0),
-    surfaceContainerHighest: Color(0xFFD7D1C4),
-    outline: Color(0xFFBEB7A9),
-    outlineVariant: Color(0xFFE4DFD4),
+    errorContainer: Color(0xFFFBE3E4),
+    onErrorContainer: Color(0xFF6B1219),
+    surface: Color(0xFFF4FAF7),
+    onSurface: Color(0xFF10261F),
+    onSurfaceVariant: Color(0xFF4A6359),
+    surfaceContainerLowest: Color(0xFFFFFFFF),
+    surfaceContainerLow: Color(0xFFFFFFFF),
+    surfaceContainer: Color(0xFFE8F3EE),
+    surfaceContainerHigh: Color(0xFFDFEEE7),
+    surfaceContainerHighest: Color(0xFFD4E7DE),
+    outline: Color(0xFFBFD5CA),
+    outlineVariant: Color(0xFFDDEBE4),
+    inverseSurface: Color(0xFF10261F),
+    onInverseSurface: Color(0xFFF4FAF7),
+    inversePrimary: Color(0xFF7FD8B8),
   );
 
   static const ColorScheme _darkScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFF52D1B8),
-    onPrimary: Color(0xFF052E28),
-    primaryContainer: Color(0xFF143C35),
-    onPrimaryContainer: Color(0xFFB5F0E3),
-    secondary: Color(0xFFE59B6B),
-    onSecondary: Color(0xFF3E1906),
-    secondaryContainer: Color(0xFF3E2415),
-    onSecondaryContainer: Color(0xFFFBDAC5),
-    tertiary: Color(0xFFA5B4FC),
-    onTertiary: Color(0xFF181C4A),
-    tertiaryContainer: Color(0xFF1E2257),
-    onTertiaryContainer: Color(0xFFE0E7FF),
-    error: Color(0xFFF87171),
-    onError: Color(0xFF450A0A),
-    errorContainer: Color(0xFF420D0D),
-    onErrorContainer: Color(0xFFFECACA),
-    surface: Color(0xFF0D1311),
-    onSurface: Color(0xFFEEF2F0),
-    onSurfaceVariant: Color(0xFF9CB0A9),
-    surfaceContainerLowest: Color(0xFF101715),
-    surfaceContainerLow: Color(0xFF151E1B),
-    surfaceContainer: Color(0xFF1C2824),
-    surfaceContainerHigh: Color(0xFF23322D),
-    surfaceContainerHighest: Color(0xFF2B3C36),
-    outline: Color(0xFF435750),
-    outlineVariant: Color(0xFF263530),
+    primary: Color(0xFF5FD3A8),
+    onPrimary: Color(0xFF032A1D),
+    primaryContainer: Color(0xFF0E3D2E),
+    onPrimaryContainer: Color(0xFFC3F2DF),
+    secondary: Color(0xFFB2C6BC),
+    onSecondary: Color(0xFF0C1A15),
+    secondaryContainer: Color(0xFF1A2C25),
+    onSecondaryContainer: Color(0xFFE6F2EC),
+    tertiary: Color(0xFFA6DA97),
+    onTertiary: Color(0xFF0E2409),
+    tertiaryContainer: Color(0xFF1A3314),
+    onTertiaryContainer: Color(0xFFCDEEC2),
+    error: Color(0xFFF7A1A5),
+    onError: Color(0xFF3A0A0E),
+    errorContainer: Color(0xFF441A1E),
+    onErrorContainer: Color(0xFFFFD9DB),
+    surface: Color(0xFF0B1613),
+    onSurface: Color(0xFFE6F2EC),
+    onSurfaceVariant: Color(0xFF9DB8AC),
+    surfaceContainerLowest: Color(0xFF07100D),
+    surfaceContainerLow: Color(0xFF12221D),
+    surfaceContainer: Color(0xFF1A2E27),
+    surfaceContainerHigh: Color(0xFF22382F),
+    surfaceContainerHighest: Color(0xFF2B443A),
+    outline: Color(0xFF3B574B),
+    outlineVariant: Color(0xFF22382F),
+    inverseSurface: Color(0xFFE6F2EC),
+    onInverseSurface: Color(0xFF10261F),
+    inversePrimary: Color(0xFF0B7F5E),
   );
 
   static ThemeData get light => _buildTheme(_lightScheme, MediMindColors.light);
 
   static ThemeData get dark => _buildTheme(_darkScheme, MediMindColors.dark);
 
-  static ThemeData _buildTheme(
-    ColorScheme colorScheme,
-    MediMindColors semantic,
-  ) {
-    final isDark = colorScheme.brightness == Brightness.dark;
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+  static TextTheme _textTheme(Color ink, Color muted) {
+    TextStyle s(double size, FontWeight w, double height, {double ls = 0, Color? c}) {
+      return TextStyle(
+        fontFamily: fontFamily,
+        fontSize: size,
+        fontWeight: w,
+        height: height,
+        letterSpacing: ls,
+        color: c ?? ink,
+      );
+    }
+
+    return TextTheme(
+      displayLarge: s(44, FontWeight.w700, 1.05, ls: -1.2),
+      displayMedium: s(38, FontWeight.w700, 1.08, ls: -1.0),
+      displaySmall: s(32, FontWeight.w700, 1.1, ls: -0.8),
+      headlineLarge: s(30, FontWeight.w700, 1.12, ls: -0.6),
+      headlineMedium: s(26, FontWeight.w700, 1.15, ls: -0.4),
+      headlineSmall: s(22, FontWeight.w700, 1.2, ls: -0.2),
+      titleLarge: s(20, FontWeight.w700, 1.25, ls: -0.1),
+      titleMedium: s(17, FontWeight.w600, 1.3),
+      titleSmall: s(15, FontWeight.w600, 1.3),
+      bodyLarge: s(16, FontWeight.w400, 1.45),
+      bodyMedium: s(15, FontWeight.w400, 1.45),
+      bodySmall: s(13, FontWeight.w400, 1.4, c: muted),
+      labelLarge: s(15, FontWeight.w600, 1.2),
+      labelMedium: s(13, FontWeight.w600, 1.2),
+      labelSmall: s(12, FontWeight.w600, 1.2, ls: 0.1),
+    );
+  }
+
+  static ThemeData _buildTheme(ColorScheme scheme, MediMindColors mm) {
+    final text = _textTheme(scheme.onSurface, scheme.onSurfaceVariant);
+    final controlShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(MediMindRadius.control),
+    );
+    const buttonText = TextStyle(
+      fontFamily: fontFamily,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0,
     );
 
-    final baseText =
-        (isDark ? Typography.material2021().white : Typography.material2021().black)
-            .apply(
-              fontFamily: _fontFamily,
-              bodyColor: colorScheme.onSurface,
-              displayColor: colorScheme.onSurface,
-            );
+    OutlineInputBorder inputBorder(Color c, [double w = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(MediMindRadius.control),
+          borderSide: BorderSide(color: c, width: w),
+        );
 
     return ThemeData(
       useMaterial3: true,
-      fontFamily: _fontFamily,
-      colorScheme: colorScheme,
-      textTheme: baseText,
-      scaffoldBackgroundColor: colorScheme.surface,
-      extensions: [semantic],
+      fontFamily: fontFamily,
+      colorScheme: scheme,
+      textTheme: text,
+      scaffoldBackgroundColor: mm.ground,
+      canvasColor: mm.ground,
+      extensions: [mm],
+      splashFactory: InkSparkle.splashFactory,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: scheme.primary,
+        selectionColor: scheme.primary.withValues(alpha: 0.25),
+        selectionHandleColor: scheme.primary,
+      ),
       appBarTheme: AppBarTheme(
-        backgroundColor: colorScheme.surface,
-        foregroundColor: colorScheme.onSurface,
+        backgroundColor: mm.ground,
+        foregroundColor: scheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: 1,
+        scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: baseText.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: colorScheme.onSurface,
-        ),
+        titleTextStyle: text.titleLarge,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        color: mm.card,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(MediMindRadius.card),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
-        indicatorColor: colorScheme.primaryContainer,
+        backgroundColor: mm.card,
+        indicatorColor: scheme.primaryContainer,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        height: 76,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+          );
+        }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
-            fontFamily: _fontFamily,
+            fontFamily: fontFamily,
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected
-                ? colorScheme.onPrimaryContainer
-                : colorScheme.onSurfaceVariant,
+            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
-        indicatorColor: colorScheme.primaryContainer,
+        backgroundColor: mm.card,
+        indicatorColor: scheme.primaryContainer,
+        selectedIconTheme: IconThemeData(color: scheme.onPrimaryContainer),
+        unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+        selectedLabelTextStyle: text.labelMedium,
+        unselectedLabelTextStyle:
+            text.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
       ),
-      dividerTheme: DividerThemeData(
-        space: 1,
-        thickness: 1,
-        color: colorScheme.outlineVariant,
-      ),
+      dividerTheme: DividerThemeData(space: 1, thickness: 1, color: mm.hairline),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: buttonShape,
-          textStyle: const TextStyle(
-            fontFamily: _fontFamily,
-            fontWeight: FontWeight.w600,
-          ),
+          minimumSize: const Size(64, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          shape: controlShape,
+          textStyle: buttonText,
+          disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.08),
+          disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.4),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: buttonShape,
-          side: BorderSide(color: colorScheme.outline),
-          textStyle: const TextStyle(
-            fontFamily: _fontFamily,
-            fontWeight: FontWeight.w600,
-          ),
+          minimumSize: const Size(64, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          shape: controlShape,
+          foregroundColor: scheme.onSurface,
+          side: BorderSide(color: scheme.outline),
+          textStyle: buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
-          shape: buttonShape,
-          textStyle: const TextStyle(
-            fontFamily: _fontFamily,
-            fontWeight: FontWeight.w600,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: controlShape,
+          textStyle: buttonText.copyWith(fontSize: 15),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          foregroundColor: scheme.onSurface,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          textStyle: WidgetStatePropertyAll(text.labelLarge),
+          side: WidgetStatePropertyAll(BorderSide(color: scheme.outline)),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : Colors.transparent,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? scheme.surface
+                : scheme.onSurface,
+          ),
+          iconColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? scheme.surface
+                : scheme.onSurfaceVariant,
           ),
         ),
       ),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
-        side: BorderSide(color: colorScheme.outlineVariant),
-        selectedColor: colorScheme.primaryContainer,
+        shape: const StadiumBorder(),
+        side: BorderSide(color: scheme.outline),
+        backgroundColor: Colors.transparent,
+        selectedColor: scheme.onSurface,
+        checkmarkColor: scheme.surface,
+        labelStyle: text.labelLarge,
+        secondaryLabelStyle: text.labelLarge?.copyWith(color: scheme.surface),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        showCheckmark: false,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? colorScheme.surfaceContainer
-            : colorScheme.surfaceContainerLow,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        fillColor: mm.card,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        labelStyle: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+        floatingLabelStyle: text.bodyMedium?.copyWith(
+          color: scheme.primary,
+          fontWeight: FontWeight.w600,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        hintStyle: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+        prefixIconColor: scheme.onSurfaceVariant,
+        border: inputBorder(scheme.outline),
+        enabledBorder: inputBorder(scheme.outline),
+        focusedBorder: inputBorder(scheme.primary, 2),
+        errorBorder: inputBorder(scheme.error),
+        focusedErrorBorder: inputBorder(scheme.error, 2),
+        errorStyle: text.bodySmall?.copyWith(color: scheme.error),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: text.bodyMedium?.copyWith(color: scheme.onInverseSurface),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MediMindRadius.control),
         ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: mm.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+        ),
+        titleTextStyle: text.titleLarge,
+        contentTextStyle: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: mm.card,
+        hourMinuteShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MediMindRadius.control),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.primary,
       ),
     );
   }

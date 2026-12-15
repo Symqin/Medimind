@@ -70,38 +70,77 @@ class FirebaseMediMindRepository implements MediMindRepository {
   @override
   bool get isDemoMode => false;
 
+  /// Listener profil `users/{uid}` yang sedang aktif; dibatalkan sebelum logout
+  /// agar server tidak mengirim error `permission-denied` setelah sesi berakhir.
+  StreamSubscription<DatabaseEvent>? _profileSub;
+
   @override
   Stream<ProfilPengguna?> watchAuthUser() {
-    return _auth.authStateChanges().asyncExpand((user) {
-      if (user == null) {
-        return Stream.value(null);
-      }
-      return _db.ref('users/${user.uid}').onValue.map((event) {
-        final raw = event.snapshot.value;
-        var nama = user.displayName ?? '';
-        final deviceIds = <String>[];
-        if (raw is Map<Object?, Object?>) {
-          final dbNama = raw['nama']?.toString().trim();
-          if (dbNama != null && dbNama.isNotEmpty) {
-            nama = dbNama;
-          }
-          final rawDevices = raw['devices'];
-          if (rawDevices is Map<Object?, Object?>) {
-            rawDevices.forEach((key, value) {
-              if (value == true) {
-                deviceIds.add(key.toString());
-              }
-            });
-          }
-        }
-        return ProfilPengguna(
-          uid: user.uid,
-          nama: nama.isEmpty ? 'Keluarga MediMind' : nama,
-          email: user.email ?? '',
-          deviceIds: List.unmodifiable(deviceIds),
+    late StreamController<ProfilPengguna?> controller;
+    StreamSubscription<User?>? authSub;
+
+    controller = StreamController<ProfilPengguna?>(
+      onListen: () {
+        authSub = _auth.authStateChanges().listen(
+          (user) {
+            // Ganti listener profil setiap kali akun berubah (pola switchMap).
+            _profileSub?.cancel();
+            _profileSub = null;
+            if (user == null) {
+              controller.add(null);
+              return;
+            }
+            _profileSub = _db.ref('users/${user.uid}').onValue.listen(
+              (event) {
+                if (controller.isClosed) return;
+                controller.add(_profilDari(user, event.snapshot.value));
+              },
+              onError: (Object err, StackTrace st) {
+                // Error dari sesi yang sudah keluar/berganti akun diabaikan.
+                if (controller.isClosed || _auth.currentUser?.uid != user.uid) {
+                  return;
+                }
+                controller.addError(err, st);
+              },
+            );
+          },
+          onError: (Object err, StackTrace st) {
+            if (!controller.isClosed) controller.addError(err, st);
+          },
         );
-      });
-    });
+      },
+      onCancel: () async {
+        await _profileSub?.cancel();
+        _profileSub = null;
+        await authSub?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  ProfilPengguna _profilDari(User user, Object? raw) {
+    var nama = user.displayName ?? '';
+    final deviceIds = <String>[];
+    if (raw is Map<Object?, Object?>) {
+      final dbNama = raw['nama']?.toString().trim();
+      if (dbNama != null && dbNama.isNotEmpty) {
+        nama = dbNama;
+      }
+      final rawDevices = raw['devices'];
+      if (rawDevices is Map<Object?, Object?>) {
+        rawDevices.forEach((key, value) {
+          if (value == true) {
+            deviceIds.add(key.toString());
+          }
+        });
+      }
+    }
+    return ProfilPengguna(
+      uid: user.uid,
+      nama: nama.isEmpty ? 'Keluarga MediMind' : nama,
+      email: user.email ?? '',
+      deviceIds: List.unmodifiable(deviceIds),
+    );
   }
 
   @override
@@ -188,6 +227,9 @@ class FirebaseMediMindRepository implements MediMindRepository {
 
   @override
   Future<void> logout() async {
+    // Hentikan listener profil dulu, baru keluar dari sesi Firebase.
+    await _profileSub?.cancel();
+    _profileSub = null;
     if (!kIsWeb && _googleInitialized) {
       try {
         await GoogleSignIn.instance.signOut();
@@ -290,7 +332,11 @@ class FirebaseMediMindRepository implements MediMindRepository {
     final cleanId = idKotak.trim().toUpperCase();
     try {
       await _db.ref('devices/$cleanId/owner').set(null);
-    } catch (_) {}
+    } on FirebaseException catch (e) {
+      // Kotak sudah tidak bisa diakses (mis. sudah dilepas dari kotak): cukup
+      // hapus tautan di akun. Error lain (mis. jaringan) dilaporkan ke pengguna.
+      if (e.code != 'permission-denied') rethrow;
+    }
     await _db.ref('users/${user.uid}/devices/$cleanId').remove();
   }
 

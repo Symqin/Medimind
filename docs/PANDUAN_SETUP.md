@@ -12,7 +12,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 
 - **ESP32** menjalankan seluruh logika jadwal & alarm secara lokal (tetap berbunyi walau WiFi mati), menyinkronkan jadwal secara *real-time* lewat Firebase, dan mengirim status + riwayat minum obat.
 - **Firebase (Spark / Gratis)** menyediakan **Authentication (Email/Password)** dan **Realtime Database**. Tidak memakai Cloud Functions (paket Blaze).
-- **Aplikasi Flutter** menampilkan status 3 sekat *real-time*, mengatur jadwal, diamkan buzzer jarak jauh, beralih tema Terang/Gelap (`Plus Jakarta Sans`), mencatat riwayat & statistik kepatuhan deterministik, serta memunculkan notifikasi lokal.
+- **Aplikasi Flutter** menampilkan status 3 sekat *real-time*, mengatur jadwal, diamkan buzzer jarak jauh, beralih tema Terang/Gelap (font `Figtree`), mencatat riwayat & statistik kepatuhan deterministik, serta memunculkan notifikasi lokal.
 
 ### Prasyarat
 - **Akun Google** untuk masuk ke [Firebase Console](https://console.firebase.google.com/).
@@ -176,16 +176,16 @@ Jika tidak ingin menginstall Node/CLI:
 ### 4.2 Checklist Uji Coba End-to-End
 1. **Daftar / Login**: buka aplikasi → masuk dengan **Google** atau daftar/login via **Email & Kata Sandi** → pastikan masuk ke layar **Tambah Kotak** (dan badge *Demo* sudah hilang).
 2. **Pairing Kotak**: ketik **ID Kotak** (`MM-XXXXXX`) dan **Kode Pairing 6 angka** yang tampil di OLED ESP32 → tekan **Hubungkan Kotak**. Pastikan:
-   - Aplikasi langsung masuk ke **Beranda** dan status kotak tampil **Online**.
+   - Aplikasi langsung masuk ke layar **Hari ini** dan status kotak tampil **Online**.
    - Layar OLED ESP32 otomatis berganti dari layar pairing ke tampilan jam + status 3 sekat (`PAGI`, `SIANG`, `MALAM`).
 3. **Ubah Jadwal Realtime**: buka tab **Jadwal** → ubah jam salah satu sekat ke 1–2 menit dari jam sekarang → tekan **Simpan Jadwal**. Pastikan di Serial Monitor & OLED ESP32 jam jadwal langsung berubah.
-4. **Uji Alarm, Tombol Diamkan Buzzer (2 Arah), & Sensor MC-38**:
-   - Tunggu jam jadwal tiba → status di Beranda berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi `bip bip bip bip` selama jendela 30 menit, dan kartu **Kontrol Buzzer** di Beranda menyala aktif.
-   - Tekan tombol **Diamkan Buzzer** di Beranda HP (atau tekan singkat **push button GPIO 12**) → buzzer diam, tombol di HP berubah menjadi **Buzzer Sudah Diam**, dan LED tetap berkedip.
+4. **Uji Alarm, Tombol Diamkan buzzer (2 Arah), & Sensor MC-38**:
+   - Tunggu jam jadwal tiba → status di layar Hari ini berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi `bip bip bip bip` selama jendela 30 menit, dan tombol mint **Diamkan buzzer** di layar Hari ini menjadi aktif.
+   - Tekan tombol **Diamkan buzzer** di layar Hari ini (atau tekan singkat **push button GPIO 12**) → buzzer diam, tombol di HP berubah menjadi **Buzzer sudah diam**, dan LED tetap berkedip.
    - Buka tutup sekat (jauhkan magnet dari sensor **MC-38**) → status berubah ke **`Tepat waktu`** (≤ 10 menit) atau **`Terlambat`** (10–30 menit), dan entri baru muncul di tab **Riwayat** (tersimpan di `users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`).
 5. **Uji Statistik Kepatuhan & Pengalih Tema**:
    - Buka tab **Statistik** → pastikan angka kepatuhan, tepat waktu, grafik batang per sekat, dan streak terhitung dari data `riwayat` akun tersebut (maks 3 dosis/hari).
-   - Coba ikon bulan/matahari di kanan atas Beranda atau pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan Aplikasi**.
+   - Pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan** (ikon bulan/matahari cepat ada di layar Login dan Tambah Kotak).
 6. **Uji Mode Offline, Deteksi Offline Otomatis, & Unpair**:
    - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), alarm jam berikutnya tetap berbunyi normal, dan jika dosis diminum saat offline, riwayat disimpan di antrean flash 3 slot (`rqP0..2`) lalu otomatis terkirim ke Firebase begitu WiFi kembali menyala. Di HP, badge kotak otomatis berubah ke **Offline** setelah `> 90 detik` tanpa detak jantung `lastSeen`.
    - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (seluruh LED & buzzer langsung mati total di layar `PAIRING KOTAK`, dan aplikasi di HP otomatis kembali ke layar Tambah Kotak).
