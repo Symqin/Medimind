@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -214,8 +216,8 @@ int menitDariJam(String hhMm) {
   return (h.clamp(0, 23) * 60 + m.clamp(0, 59));
 }
 
-/// Garis hari 3 tahap (Pagi, Siang, Malam) dengan jarak merata agar penanda & jam
-/// tidak pernah bertumpuk meskipun jadwal antar sekat berdekatan.
+/// Garis hari proporsional 00:00–24:00 dengan jendela minum (±30 menit),
+/// garis penanda waktu sekarang, dan label jam anti-tumpuk.
 class DayRail extends StatelessWidget {
   const DayRail({
     super.key,
@@ -237,111 +239,168 @@ class DayRail extends StatelessWidget {
     final mm = context.mm;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final sekatList = Sekat.values;
-
-    Widget buildNode(Sekat s) {
-      final pair = statusOf(s);
-      final filled = pair != null && pair != mm.menunggu;
-      final marker = compact ? 12.0 : 28.0;
-      return Container(
-        width: marker,
-        height: marker,
-        decoration: BoxDecoration(
-          color: filled ? pair.solid : mm.card,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: filled ? pair.solid : mm.menunggu.solid,
-            width: compact ? 2 : 2.5,
-          ),
-        ),
-        child: compact
-            ? null
-            : Icon(
-                ikonUntukSekat(s),
-                size: 14,
-                color: filled ? Colors.white : scheme.onSurfaceVariant,
-              ),
-      );
-    }
-
-    Widget buildConnector(int leftIndex) {
-      final pair = statusOf(sekatList[leftIndex]);
-      final done = pair != null && pair != mm.menunggu;
-      return Expanded(
-        child: Container(
-          height: compact ? 3 : 4,
-          margin: EdgeInsets.symmetric(horizontal: compact ? 3 : 6),
-          decoration: BoxDecoration(
-            color: done ? pair.border : mm.sunken,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-      );
-    }
+    final marker = compact ? 12.0 : 26.0;
+    final trackH = compact ? 4.0 : 6.0;
+    final height = compact ? 14.0 : 58.0;
+    final trackY = compact ? height / 2 : 14.0;
 
     return Semantics(
       label:
-          'Garis waktu hari ini: ${sekatList.map((s) => '${s.label} ${jadwal[s]}').join(', ')}',
+          'Garis waktu hari ini: ${Sekat.values.map((s) => '${s.label} ${jadwal[s]}').join(', ')}',
       excludeSemantics: true,
-      child: compact
-          ? SizedBox(
-              height: 16,
-              child: Row(
-                children: [
-                  buildNode(sekatList[0]),
-                  buildConnector(0),
-                  buildNode(sekatList[1]),
-                  buildConnector(1),
-                  buildNode(sekatList[2]),
-                ],
-              ),
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      buildNode(sekatList[0]),
-                      buildConnector(0),
-                      buildNode(sekatList[1]),
-                      buildConnector(1),
-                      buildNode(sekatList[2]),
-                    ],
+      child: SizedBox(
+        height: height,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            double xOf(int minutes) =>
+                (minutes / 1440 * w).clamp(marker / 2, w - marker / 2);
+
+            final children = <Widget>[
+              Positioned(
+                left: 0,
+                right: 0,
+                top: trackY - trackH / 2,
+                height: trackH,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: mm.sunken,
+                    borderRadius: BorderRadius.circular(trackH),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (final s in sekatList)
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              s.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.labelSmall?.copyWith(
-                                color: scheme.onSurface,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              jadwal[s],
-                              maxLines: 1,
-                              style: text.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                fontFeatures: tabularFigures,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
+              ),
+            ];
+
+            for (final s in Sekat.values) {
+              final m = menitDariJam(jadwal[s]);
+              final pair = statusOf(s);
+              if (!compact) {
+                final x0 = (m - 30) / 1440 * w;
+                final x1 = (m + 30) / 1440 * w;
+                children.add(Positioned(
+                  left: math.max(0, x0),
+                  width: math.max(0, math.min(w, x1) - math.max(0, x0)),
+                  top: trackY - trackH / 2,
+                  height: trackH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: (pair ?? mm.menunggu).border,
+                      borderRadius: BorderRadius.circular(trackH),
+                    ),
+                  ),
+                ));
+              }
+            }
+
+            // Garis penanda "jam sekarang" ditaruh di belakang lingkaran agar tidak memotong ikon.
+            if (!compact && now != null) {
+              final x = ((now!.hour * 60 + now!.minute) / 1440 * w)
+                  .clamp(1.0, w - 1.0);
+              children.add(Positioned(
+                left: x - 1,
+                top: trackY - 12,
+                width: 2,
+                height: 24,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.onSurface.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(1),
+                  ),
                 ),
-              ],
-            ),
+              ));
+            }
+
+            // Hitung posisi label jam dengan anti-tumpuk ringan agar tetap terbaca bila jadwal berdekatan.
+            const labelW = 46.0;
+            const minGap = 46.0;
+            final sekatList = Sekat.values;
+            final rawCenters = [
+              for (final s in sekatList)
+                xOf(menitDariJam(jadwal[s]))
+                    .clamp(labelW / 2, math.max(labelW / 2, w - labelW / 2)),
+            ];
+            final order = [0, 1, 2]
+              ..sort((a, b) => rawCenters[a].compareTo(rawCenters[b]));
+            final labelCenters = List<double>.from(rawCenters);
+            if (!compact && w >= minGap * 3) {
+              for (var k = 1; k < order.length; k++) {
+                final prev = order[k - 1];
+                final curr = order[k];
+                if (labelCenters[curr] - labelCenters[prev] < minGap) {
+                  labelCenters[curr] = labelCenters[prev] + minGap;
+                }
+              }
+              final maxRight = w - labelW / 2;
+              if (labelCenters[order.last] > maxRight) {
+                final shift = labelCenters[order.last] - maxRight;
+                for (final idx in order) {
+                  labelCenters[idx] =
+                      (labelCenters[idx] - shift).clamp(labelW / 2, maxRight);
+                }
+                for (var k = order.length - 2; k >= 0; k--) {
+                  final curr = order[k];
+                  final next = order[k + 1];
+                  if (labelCenters[next] - labelCenters[curr] < minGap) {
+                    labelCenters[curr] = (labelCenters[next] - minGap)
+                        .clamp(labelW / 2, maxRight);
+                  }
+                }
+              }
+            }
+
+            for (var i = 0; i < sekatList.length; i++) {
+              final s = sekatList[i];
+              final x = xOf(menitDariJam(jadwal[s]));
+              final pair = statusOf(s);
+              final filled = pair != null && pair != mm.menunggu;
+              children.add(Positioned(
+                left: x - marker / 2,
+                top: trackY - marker / 2,
+                width: marker,
+                height: marker,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: filled ? pair.solid : mm.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: filled ? pair.solid : mm.menunggu.solid,
+                      width: compact ? 2 : 2.5,
+                    ),
+                  ),
+                  child: compact
+                      ? null
+                      : Icon(
+                          ikonUntukSekat(s),
+                          size: 14,
+                          color: filled
+                              ? Colors.white
+                              : scheme.onSurfaceVariant,
+                        ),
+                ),
+              ));
+              if (!compact) {
+                children.add(Positioned(
+                  left: (labelCenters[i] - labelW / 2)
+                      .clamp(0.0, math.max(0.0, w - labelW)),
+                  width: labelW,
+                  top: trackY + marker / 2 + 6,
+                  child: Text(
+                    jadwal[s],
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: text.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: tabularFigures,
+                    ),
+                  ),
+                ));
+              }
+            }
+
+            return Stack(clipBehavior: Clip.none, children: children);
+          },
+        ),
+      ),
     );
   }
 }

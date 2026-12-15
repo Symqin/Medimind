@@ -207,7 +207,8 @@ class _TodayCard extends StatelessWidget {
             status[s] == StatusSekat.tepatWaktu ||
             status[s] == StatusSekat.terlambat)
         .length;
-    final adaTerlewat = Sekat.values.any((s) => status[s] == StatusSekat.terlewat);
+    final terlewat =
+        Sekat.values.where((s) => status[s] == StatusSekat.terlewat).length;
     final berikutnya = Sekat.values
         .where((s) => status[s] == StatusSekat.menunggu)
         .toList();
@@ -228,7 +229,12 @@ class _TodayCard extends StatelessWidget {
           'Kotak sedang berbunyi. Dosis tercatat saat sekat ${_gabung(sekatAlarm)} dibuka.';
     } else if (berikutnya.isNotEmpty) {
       final s = berikutnya.first;
-      keterangan = 'Berikutnya ${s.label} pukul ${device.jadwal[s]}.';
+      keterangan = terlewat > 0
+          ? '$terlewat dosis terlewat · Berikutnya ${s.label} pukul ${device.jadwal[s]}.'
+          : 'Berikutnya ${s.label} pukul ${device.jadwal[s]}.';
+    } else if (terlewat > 0) {
+      keterangan =
+          '$terlewat dosis terlewat hari ini. Besok mulai pukul ${device.jadwal[Sekat.pagi]}.';
     } else {
       keterangan = 'Jadwal hari ini selesai. Besok mulai pukul ${device.jadwal[Sekat.pagi]}.';
     }
@@ -303,15 +309,7 @@ class _TodayCard extends StatelessWidget {
             keterangan,
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          if (adaTerlewat) ...[
-            const SizedBox(height: 12),
-            NoteBox(
-              text: 'Ada dosis yang terlewat hari ini.',
-              icon: Icons.error_outline_rounded,
-              pair: mm.terlewat,
-            ),
-          ],
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
           DayRail(
             jadwal: device.jadwal,
             now: now,
