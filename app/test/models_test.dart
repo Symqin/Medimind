@@ -76,4 +76,17 @@ void main() {
     });
     expect(hariIni.status[Sekat.pagi], StatusSekat.tepatWaktu);
   });
+
+  test('Status kemarin dibaca Menunggu walau tidak ada data baru setelah 00:00', () {
+    const st = StatusHarian(
+      status: {
+        Sekat.pagi: StatusSekat.tepatWaktu,
+        Sekat.siang: StatusSekat.tepatWaktu,
+        Sekat.malam: StatusSekat.terlewat,
+      },
+      tanggal: '2026-12-15',
+    );
+    expect(st.basi(sekarang: DateTime(2026, 12, 15, 23, 59)), isFalse);
+    expect(st.basi(sekarang: DateTime(2026, 12, 16, 0, 0)), isTrue);
+  });
 }

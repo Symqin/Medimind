@@ -110,8 +110,12 @@ class JadwalHarian {
 }
 
 /// Status terkini untuk ketiga sekat.
+///
+/// [tanggal] adalah tanggal status yang ditulis kotak ("YYYY-MM-DD"). Status hanya berlaku pada
+/// tanggal itu: begitu ganti hari, operator `[]` mengembalikan `Menunggu` walau kotak belum
+/// mengirim data baru (kotak mati/offline melewati 00:00, atau aplikasi terbuka saat 00:00).
 class StatusHarian {
-  const StatusHarian({required this.status});
+  const StatusHarian({required this.status, this.tanggal});
 
   factory StatusHarian.initial() {
     return const StatusHarian(
@@ -128,24 +132,41 @@ class StatusHarian {
     for (final sekat in Sekat.values) {
       map[sekat] = StatusSekat.fromText(raw?[sekat.key]?.toString());
     }
-    return StatusHarian(status: Map.unmodifiable(map));
+    final tgl = raw?['tanggal']?.toString().trim();
+    return StatusHarian(
+      status: Map.unmodifiable(map),
+      tanggal: (tgl == null || tgl.isEmpty) ? null : tgl,
+    );
   }
 
+  /// Status mentah dari kotak, tanpa memperhatikan tanggal.
   final Map<Sekat, StatusSekat> status;
+  final String? tanggal;
+
+  /// True jika status ini milik hari lain (bukan hari ini menurut jam HP).
+  bool basi({DateTime? sekarang}) =>
+      tanggal != null && tanggal != _kunciTanggal(sekarang ?? DateTime.now());
 
   StatusSekat operator [](Sekat sekat) =>
-      status[sekat] ?? StatusSekat.menunggu;
+      basi() ? StatusSekat.menunggu : (status[sekat] ?? StatusSekat.menunggu);
 
   StatusHarian copyWithSekat(Sekat sekat, StatusSekat baru) {
-    final updated = Map<Sekat, StatusSekat>.from(status);
+    final dasar = basi() ? StatusHarian.initial().status : status;
+    final updated = Map<Sekat, StatusSekat>.from(dasar);
     updated[sekat] = baru;
-    return StatusHarian(status: Map.unmodifiable(updated));
+    return StatusHarian(
+      status: Map.unmodifiable(updated),
+      tanggal: tanggal == null ? null : _kunciTanggal(DateTime.now()),
+    );
   }
 
   Map<String, String> toMap() => {
-        for (final sekat in Sekat.values) sekat.key: status[sekat]!.label,
+        for (final sekat in Sekat.values) sekat.key: this[sekat].label,
       };
 }
+
+String _kunciTanggal(DateTime n) => '${n.year.toString().padLeft(4, '0')}-'
+    '${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
 
 /// Satu entri riwayat pengambilan atau terlewatnya obat.
 class EntriRiwayat {
@@ -268,7 +289,11 @@ class PerangkatMediMind {
             ? raw['jadwal'] as Map<Object?, Object?>
             : null,
       ),
-      status: _statusHariIni(raw['status']),
+      status: StatusHarian.fromMap(
+        raw['status'] is Map<Object?, Object?>
+            ? raw['status'] as Map<Object?, Object?>
+            : null,
+      ),
       riwayat: List.unmodifiable(uniqueRiwayat),
       muteBuzzer: raw['muteBuzzer'] == true,
     );
@@ -377,17 +402,3 @@ bool jadwalBerlakuHariIni(String jamBaru, DateTime sekarang) =>
 /// sekat itu belum punya hasil hari ini.
 bool sekatDiResetSaatJadwalBerubah(StatusSekat status, String jamBaru, DateTime sekarang) =>
     jadwalBerlakuHariIni(jamBaru, sekarang) || !sudahTercatatHariIni(status);
-
-/// Status dari Firebase hanya dipakai jika tanggalnya hari ini. Status bertanggal lain (kotak
-/// mati/offline melewati 00:00) bukan status hari ini, jadi dianggap `Menunggu`.
-StatusHarian _statusHariIni(Object? raw, {DateTime? sekarang}) {
-  if (raw is! Map<Object?, Object?>) return StatusHarian.fromMap(null);
-  final tanggal = raw['tanggal']?.toString();
-  if (tanggal != null && tanggal.isNotEmpty) {
-    final n = sekarang ?? DateTime.now();
-    final hariIni = '${n.year.toString().padLeft(4, '0')}-'
-        '${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
-    if (tanggal != hariIni) return StatusHarian.initial();
-  }
-  return StatusHarian.fromMap(raw);
-}

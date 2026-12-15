@@ -503,12 +503,13 @@ class DemoMediMindRepository implements MediMindRepository {
       online: true,
       lastSeen: now.subtract(const Duration(minutes: 1)),
       jadwal: JadwalHarian.defaultJadwal(),
-      status: const StatusHarian(
-        status: {
+      status: StatusHarian(
+        status: const {
           Sekat.pagi: StatusSekat.tepatWaktu,
           Sekat.siang: StatusSekat.waktunyaMinum,
           Sekat.malam: StatusSekat.menunggu,
         },
+        tanggal: formatTanggalKey(now),
       ),
       riwayat: riwayat,
     );
