@@ -67,18 +67,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Future<void> _simpan() async {
+    final lama = widget.controller.device?.jadwal;
+    final now = DateTime.now();
+    // Jam yang jendela minumnya hari ini sudah lewat baru dihitung kotak mulai besok.
+    final mulaiBesok = Sekat.values
+        .where((s) => _jadwal[s] != lama?[s] && jendelaMinumLewat(_jadwal[s], now))
+        .toList();
     final ok = await widget.controller.updateJadwal(_jadwal);
     if (!mounted) return;
     if (ok) setState(() => _dirty = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Jadwal tersimpan dan dikirim ke kotak'
-              : (widget.controller.errorMessage ?? 'Jadwal gagal disimpan. Coba lagi.'),
-        ),
-      ),
-    );
+    final String pesan;
+    if (!ok) {
+      pesan = widget.controller.errorMessage ?? 'Jadwal gagal disimpan. Coba lagi.';
+    } else if (mulaiBesok.isNotEmpty) {
+      final nama = mulaiBesok.map((s) => s.label).join(' dan ');
+      pesan = 'Jadwal tersimpan. Jam $nama sudah lewat hari ini, jadi mulai berlaku besok.';
+    } else {
+      pesan = 'Jadwal tersimpan dan dikirim ke kotak';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
   }
 
   @override
@@ -228,7 +235,11 @@ class _JadwalRow extends StatelessWidget {
                     Text(sekat.label, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 2),
                     Text(
-                      berubah ? 'Belum disimpan' : 'Jendela minum ${fmt(m - 30)}–${fmt(m + 30)}',
+                      berubah
+                          ? (jendelaMinumLewat(jam, DateTime.now())
+                              ? 'Belum disimpan · berlaku mulai besok'
+                              : 'Belum disimpan')
+                          : 'Jendela minum ${fmt(m - 30)}–${fmt(m + 30)}',
                       style: text.bodySmall?.copyWith(
                         fontFeatures: tabularFigures,
                         color: berubah ? scheme.primary : null,

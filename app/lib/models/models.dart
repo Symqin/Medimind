@@ -295,6 +295,17 @@ class PerangkatMediMind {
     return diffSec >= -120 && diffSec <= 90;
   }
 
+  /// Sekat yang jadwalnya diubah (atau kotak baru dipairing) setelah jendela minum hari ini
+  /// (jadwal + 30 menit) lewat. Kotak membiarkannya `Menunggu` dan tidak menghitungnya
+  /// `Terlewat` (flag `lewatiHariIni` di firmware), jadi dosis ini baru berlaku besok.
+  /// Hanya dinilai saat kotak online: kotak yang mati bisa menandainya `Terlewat` saat menyala.
+  bool berlakuBesok(Sekat sekat, {DateTime? sekarang}) {
+    final ref = sekarang ?? DateTime.now();
+    if (status[sekat] != StatusSekat.menunggu) return false;
+    if (!isOnlineSekarang(sekarang: ref)) return false;
+    return jendelaMinumLewat(jadwal[sekat], ref);
+  }
+
   /// Mengambil entri riwayat terbaru yang benar-benar dibuka (bukan terlewat).
   EntriRiwayat? get terakhirDibuka {
     for (final item in riwayat) {
@@ -344,4 +355,14 @@ class ProfilPengguna {
 
   String? get primaryDeviceId =>
       deviceIds.isNotEmpty ? deviceIds.first : null;
+}
+
+/// True jika jendela minum hari ini untuk jam "HH:MM" (jadwal + 30 menit) sudah lewat.
+bool jendelaMinumLewat(String hhMm, DateTime sekarang) {
+  final parts = hhMm.split(':');
+  if (parts.length != 2) return false;
+  final jadwalMenit =
+      (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+  final kiniMenit = sekarang.hour * 60 + sekarang.minute;
+  return kiniMenit - jadwalMenit >= 30;
 }

@@ -209,18 +209,24 @@ class _TodayCard extends StatelessWidget {
         .length;
     final terlewat =
         Sekat.values.where((s) => status[s] == StatusSekat.terlewat).length;
+    // Sekat yang jadwalnya baru diubah setelah jendela hari ini lewat tidak dihitung hari ini.
+    final besok =
+        Sekat.values.where((s) => device.berlakuBesok(s, sekarang: now)).toList();
+    final total = 3 - besok.length;
     final berikutnya = Sekat.values
-        .where((s) => status[s] == StatusSekat.menunggu)
+        .where((s) => status[s] == StatusSekat.menunggu && !besok.contains(s))
         .toList();
 
     final adaAlarm = sekatAlarm.isNotEmpty;
     final String judul;
     if (adaAlarm) {
       judul = 'Waktunya minum obat ${_gabung(sekatAlarm)}';
-    } else if (selesai == 3) {
+    } else if (total == 0) {
+      judul = 'Jadwal baru mulai berlaku besok';
+    } else if (selesai == total && terlewat == 0) {
       judul = 'Semua dosis hari ini sudah diminum';
     } else {
-      judul = '$selesai dari 3 dosis sudah diminum';
+      judul = '$selesai dari $total dosis sudah diminum';
     }
 
     final String keterangan;
@@ -238,6 +244,9 @@ class _TodayCard extends StatelessWidget {
     } else {
       keterangan = 'Jadwal hari ini selesai. Besok mulai pukul ${device.jadwal[Sekat.pagi]}.';
     }
+    final catatanBesok = besok.isEmpty
+        ? null
+        : '${_gabung(besok)} diatur setelah jam minumnya lewat, jadi baru dihitung mulai besok pukul ${besok.map((s) => device.jadwal[s]).join(', ')}.';
 
     final online = device.isOnlineSekarang();
     final terakhir = device.terakhirDibuka;
@@ -306,9 +315,17 @@ class _TodayCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            keterangan,
+            total == 0 ? catatanBesok! : keterangan,
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (catatanBesok != null && total > 0) ...[
+            const SizedBox(height: 12),
+            NoteBox(
+              text: catatanBesok,
+              icon: Icons.event_repeat_rounded,
+              pair: mm.menunggu,
+            ),
+          ],
           const SizedBox(height: 20),
           DayRail(
             jadwal: device.jadwal,
@@ -414,6 +431,12 @@ class _DoseRow extends StatelessWidget {
 
     switch (device.status[sekat]) {
       case StatusSekat.menunggu:
+        if (device.berlakuBesok(sekat)) {
+          return 'Jadwal baru · alarm pertama besok $jam';
+        }
+        if (jendelaMinumLewat(jam, DateTime.now())) {
+          return 'Menunggu kabar dari kotak';
+        }
         return 'Boleh diminum mulai ${fmt(m - 30)}';
       case StatusSekat.waktunyaMinum:
         return device.muteBuzzer
@@ -463,7 +486,9 @@ class _DoseRow extends StatelessWidget {
                   style: text.titleLarge?.copyWith(fontFeatures: tabularFigures),
                 ),
                 const SizedBox(height: 6),
-                StatusBadge.sekat(device.status[sekat], compact: true),
+                device.berlakuBesok(sekat)
+                    ? StatusBadge.berlakuBesok(compact: true)
+                    : StatusBadge.sekat(device.status[sekat], compact: true),
               ],
             ),
           ],

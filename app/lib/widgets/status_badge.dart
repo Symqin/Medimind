@@ -24,6 +24,16 @@ class StatusBadge extends StatelessWidget {
     );
   }
 
+  /// Dosis yang jadwalnya baru dibuat setelah jendela hari ini lewat: belum dinilai hari ini.
+  factory StatusBadge.berlakuBesok({bool compact = false}) {
+    return StatusBadge._(
+      label: 'Mulai besok',
+      icon: Icons.event_repeat_rounded,
+      status: StatusSekat.menunggu,
+      compact: compact,
+    );
+  }
+
   factory StatusBadge.hasil(HasilRiwayat hasil, {bool compact = false}) {
     return StatusBadge._(
       label: hasil.label,
