@@ -61,7 +61,7 @@ Seluruh logika jadwal dan alarm berjalan lokal di ESP32 (**offline-first** mengg
 - **Isolasi Jadwal & Riwayat Per Akun:** jadwal (`users/{uid}/jadwal`) dan riwayat harian (`users/{uid}/riwayat/{YYYY-MM-DD}_{sekat}`, maks 3 dosis/hari) terpisah per akun tanpa mencampur data akun lain di kotak yang sama.
 - **Pairing 6 Digit & Auto-Unpair:** hubungkan kotak `MM-XXXXXX` dari layar OLED; aplikasi otomatis kembali ke layar Tambah Kotak saat kotak dilepas dari tombol fisik hardware.
 - **Layar Hari ini Real-Time & Auto-Offline:** otomatis menandai kotak **Offline** bila detak jantung `lastSeen` berhenti `> 90 detik` (disegarkan tiap 15 detik, toleransi selisih jam `-120 dtk`), dilengkapi tombol **Diamkan buzzer 2 arah** yang selalu tampil di layar Hari ini (aktif saat alarm).
-- **Atur Jadwal, Riwayat, & Statistik Kepatuhan (Deterministik, Bukan AI):** ubah jadwal 24 jam WIB (otomatis mereset status & riwayat hari ini pada sekat yang diubah), notifikasi lokal (`flutter_local_notifications`), grafik batang `fl_chart`, kepatuhan 7/30 hari, rata-rata keterlambatan, dan *streak*.
+- **Atur Jadwal, Riwayat, & Statistik Kepatuhan (Deterministik, Bukan AI):** ubah jadwal 24 jam WIB (jam yang belum lewat berlaku hari ini dan mengganti catatan hari ini sekat itu; jam yang sudah lewat berlaku besok dengan label `Mulai besok`), notifikasi lokal (`flutter_local_notifications`), grafik batang per sekat, kepatuhan 7/30 hari, rata-rata keterlambatan, dan *streak*.
 - **Tema Hangat & Pengalih Tema:** palet klinis: putih kehijauan, kartu putih lembut, dan satu warna aksi mint segar (Terang) serta hijau malam (Gelap) dengan font **`Figtree`**, dan pilihan persisten `Sistem / Terang / Gelap`.
 
 ---
@@ -76,13 +76,13 @@ Aplikasi Android siap pasang tersedia di **[GitHub Releases](https://github.com/
 | **Tanggal Rilis** | 15 Desember 2026 |
 | **Nama Paket (`applicationId`)** | `com.medimind.medimind` |
 | **Minimum OS Android** | **Android 7.0 Nougat (API 24)** atau lebih baru |
-| **File & Ukuran APK** | `app-release.apk` (`~51.6 MB`, universal ABI) |
+| **File & Ukuran APK** | `app-release.apk` (`~52.6 MB`, universal ABI) |
 | **Izin Aplikasi** | `INTERNET`, `POST_NOTIFICATIONS` (notifikasi lokal Android 13+) |
 | **Kompatibilitas Firmware** | [`firmware/MediMind/MediMind.ino`](firmware/MediMind/MediMind.ino) (FirebaseClient v2.1+, boot sync & self-heal riwayat) |
 
 ### Yang Termasuk di Rilis `v1.0.0`
 - Login **Email/Password** & **Masuk dengan Google**, pairing 6 digit, dan **auto-unpair** dari tombol hardware.
-- Isolasi **jadwal & riwayat per akun** (maks 1 entri/sekat/hari, 3 dosis/hari) dengan statistik kepatuhan deterministik (`fl_chart`).
+- Isolasi **jadwal & riwayat per akun** (maks 1 entri/sekat/hari, 3 dosis/hari) dengan statistik kepatuhan deterministik.
 - Layar Hari ini *real-time* dengan deteksi otomatis **Offline** (`> 90 detik`), toleransi selisih jam RTC, **Diamkan buzzer 2 arah**, notifikasi lokal, dan tema Terang/Gelap/Sistem.
 
 ### Cara Instalasi di HP Android
@@ -105,7 +105,7 @@ Aplikasi Android siap pasang tersedia di **[GitHub Releases](https://github.com/
 | [`firebase/database.rules.json`](firebase/database.rules.json) | Security Rules Firebase Realtime Database untuk `users/$uid` dan `devices/$deviceId` |
 | [`firebase.json`](firebase.json) & [`.firebaserc`](.firebaserc) | Konfigurasi Firebase CLI |
 | [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md) | Panduan langkah demi langkah setup Firebase, ESP32, & Flutter |
-| [`docs/Dokumentasi_MediMind.pdf`](docs/Dokumentasi_MediMind.pdf) | Dokumentasi lengkap sistem (PDF, 18 halaman) |
+| [`docs/Dokumentasi_MediMind.pdf`](docs/Dokumentasi_MediMind.pdf) | Dokumentasi lengkap sistem (PDF, 16 halaman) |
 | [`docs/Dokumentasi_MediMind.docx`](docs/Dokumentasi_MediMind.docx) | Dokumentasi lengkap sistem format Microsoft Word |
 | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md), [`CLAUDE.md`](CLAUDE.md) | Dokumen konteks produk, sistem desain antarmuka, dan spesifikasi teknis proyek |
 
@@ -134,7 +134,14 @@ Board target: **ESP32 Dev Module** (suplai USB `5V 2A`).
 | `Waktunya minum` | `MINUM!` | Jadwal tiba (`0 .. < 30 menit`); LED sekat berkedip & buzzer berbunyi |
 | `Tepat waktu` | `tepat` | Sekat dibuka `<= 30 menit` sebelum jadwal atau `<= 10 menit` setelah jadwal |
 | `Terlambat` | `telat` | Sekat dibuka `> 10 menit` hingga `< 30 menit` setelah jadwal |
-| `Terlewat` | `lewat` | Sekat tidak dibuka sampai `>= 30 menit` setelah jadwal, termasuk saat kotak mati selama jam minum (kecuali sekat yang jadwalnya baru diubah atau kotak baru dipairing setelah jendela lewat) |
+| `Terlewat` | `lewat` | Sekat tidak dibuka sampai `>= 30 menit` setelah jadwal, termasuk saat kotak mati selama jam minum (kecuali sekat yang jamnya diatur ke jam yang sudah lewat, atau kotak yang baru dipairing setelah jam jadwal lewat: berlaku mulai besok) |
+
+**Mengubah jadwal dari aplikasi** (jam baru dibanding jam sekarang, diputuskan oleh ESP32 dengan jam RTC-nya):
+- **Sama dengan atau setelah jam sekarang** → berlaku hari ini; status sekat kembali `Menunggu` dan riwayat hari ini sekat itu dihapus (juga jika sudah tercatat). Jika jamnya tepat jam sekarang, alarm langsung berbunyi.
+- **Sudah lewat** → berlaku besok; catatan hari ini tetap tersimpan. Sekat yang belum punya hasil tidak berbunyi dan tidak dihitung `Terlewat` hari itu (label `Mulai besok` di aplikasi).
+- Jika kotak offline, jadwal diterapkan saat kotak online lagi (termasuk setelah boot).
+
+**Batas tengah malam:** jendela minum tidak melewati pukul `00:00`. Jadwal sebelum `00:30` baru bisa dibuka lebih awal mulai `00:00`; jadwal di atas `23:30` terpotong pukul `00:00` dan alarm yang belum dibuka dicatat `terlewat` untuk tanggal kemarin.
 
 ---
 
@@ -150,6 +157,8 @@ devices/{idKotak}                  // contoh: "MM-A1B2C3"
   muteBuzzer: false | true         // sinkron 2 arah (HP <-> tombol fisik ESP32)
   jadwal:     { pagi: "07:00", siang: "12:00", malam: "19:00" }
   status:     { tanggal: "2026-12-14", pagi: "Menunggu", siang: "Waktunya minum", malam: "Menunggu" }
+                                   // ditulis ESP32, selalu lengkap 3 sekat + tanggal; aplikasi membaca
+                                   // status bertanggal lain sebagai Menunggu
 
 users/{uid}
   nama:    "Nama Keluarga"

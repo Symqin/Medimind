@@ -67,6 +67,7 @@ Semua status kembali `Menunggu` setiap pukul 00:00 (WIB, UTC+7).
     `Menunggu`, tidak berbunyi, dan tidak dihitung `Terlewat` (label `Mulai besok` di aplikasi).
 - Kotak yang baru dipairing ketika jam jadwal sudah lewat juga tidak dihitung `Terlewat` hari itu. Penanda keduanya: flag `lewatiHariIni`, key flash `l0`–`l2`, reset pukul 00:00.
 - Jadwal di atas 23:30: jendela terpotong pukul 00:00; alarm yang belum dibuka dicatat `terlewat` dengan tanggal kemarin.
+  Jadwal sebelum 00:30: jendela "lebih awal" juga terpotong, sekat baru bisa dibuka lebih awal mulai 00:00.
 
 ## Firmware ESP32
 
@@ -95,7 +96,8 @@ devices/{idKotak}
   lastSeen: unix timestamp (UTC)
   muteBuzzer: bool              # perintah mute buzzer dari HP (di-reset ESP32)
   jadwal:  { pagi: "07:00", siang: "12:00", malam: "19:00" }   # format "HH:MM"
-  status:  { tanggal: "YYYY-MM-DD", pagi, siang, malam }        # salah satu teks status di atas
+  status:  { tanggal: "YYYY-MM-DD", pagi, siang, malam }        # salah satu teks status di atas; ESP32 selalu
+                                                                # menulis ketiga sekat + tanggal sekaligus
 users/{uid}
   nama
   devices: { idKotak: true }
@@ -116,17 +118,22 @@ users/{uid}
 
 ## Aplikasi Flutter
 
-Package utama: `firebase_core`, `firebase_auth`, `firebase_database`, `google_sign_in`, `fl_chart`, `flutter_local_notifications`.
+Package utama: `firebase_core`, `firebase_auth`, `firebase_database`, `google_sign_in`, `flutter_local_notifications`.
+Grafik statistik digambar dengan widget Flutter biasa (`fl_chart` masih ada di `pubspec.yaml` tetapi tidak dipakai).
 
 Layar (7), navigasi bawah `Hari ini`, `Jadwal`, `Riwayat`, `Statistik`, `Setelan`. Sistem visual di `DESIGN.md`
 (putih klinis kehijauan, kartu putih, satu warna aksi mint, alarm oranye, font Figtree):
 1. Login dan daftar (email + password, atau akun Google)
 2. Tambah kotak (ketik ID + kode pairing 6 angka)
 3. Hari ini / dashboard (status 3 sekat realtime, online/offline, terakhir dibuka, garis hari, tombol Diamkan buzzer aktif saat alarm)
-4. Atur jadwal (time picker per sekat, ditulis ke `devices/{id}/jadwal`)
+4. Atur jadwal (time picker per sekat, ditulis ke `devices/{id}/jadwal` dan `users/{uid}/jadwal`; aplikasi hanya menulis
+   jadwal, ESP32 yang mereset status / menghapus riwayat hari ini sesuai aturan perubahan jadwal)
 5. Riwayat (per hari)
 6. Statistik kepatuhan
 7. Pengaturan (profil, lepas pairing, keluar)
+
+Status di aplikasi hanya berlaku untuk tanggal `status/tanggal`. Status bertanggal lain (kotak mati/offline
+melewati 00:00) dibaca sebagai `Menunggu`, dicek setiap kali dibaca sehingga ikut berganti saat 00:00.
 
 Notifikasi: **notifikasi lokal** saat status berubah ke `Waktunya minum` atau `Terlewat`
 (hanya muncul selama aplikasi berjalan, termasuk di latar belakang).

@@ -175,10 +175,11 @@ Jika tidak ingin menginstall Node/CLI:
 
 ### 4.2 Checklist Uji Coba End-to-End
 1. **Daftar / Login**: buka aplikasi → masuk dengan **Google** atau daftar/login via **Email & Kata Sandi** → pastikan masuk ke layar **Tambah Kotak** (dan badge *Demo* sudah hilang).
-2. **Pairing Kotak**: ketik **ID Kotak** (`MM-XXXXXX`) dan **Kode Pairing 6 angka** yang tampil di OLED ESP32 → tekan **Hubungkan Kotak**. Pastikan:
+2. **Pairing Kotak**: ketik **ID Kotak** (`MM-XXXXXX`) dan **Kode Pairing 6 angka** yang tampil di OLED ESP32 → tekan **Hubungkan kotak**. Pastikan:
    - Aplikasi langsung masuk ke layar **Hari ini** dan status kotak tampil **Online**.
    - Layar OLED ESP32 otomatis berganti dari layar pairing ke tampilan jam + status 3 sekat (`PAGI`, `SIANG`, `MALAM`).
-3. **Ubah Jadwal Realtime**: buka tab **Jadwal** → ubah jam salah satu sekat ke 1–2 menit dari jam sekarang → tekan **Simpan Jadwal**. Pastikan di Serial Monitor & OLED ESP32 jam jadwal langsung berubah.
+3. **Ubah Jadwal Realtime**: buka tab **Jadwal** → ubah jam salah satu sekat ke 1–2 menit **setelah** jam sekarang → tekan **Simpan jadwal**. Pastikan di Serial Monitor & OLED ESP32 jam jadwal langsung berubah.
+   - Coba juga jam yang **sudah lewat** (mis. 10 menit lalu): sekat itu berlabel **Mulai besok**, tidak berbunyi hari ini, dan catatan hari ini tetap ada di **Riwayat**.
 4. **Uji Alarm, Tombol Diamkan buzzer (2 Arah), & Sensor MC-38**:
    - Tunggu jam jadwal tiba → status di layar Hari ini berubah menjadi **`Waktunya minum`**, notifikasi muncul di HP, LED sekat berkedip, buzzer berbunyi `bip bip bip bip` selama jendela 30 menit, dan tombol mint **Diamkan buzzer** di layar Hari ini menjadi aktif.
    - Tekan tombol **Diamkan buzzer** di layar Hari ini (atau tekan singkat **push button GPIO 12**) → buzzer diam, tombol di HP berubah menjadi **Buzzer sudah diam**, dan LED tetap berkedip.
@@ -188,7 +189,7 @@ Jika tidak ingin menginstall Node/CLI:
    - Pilih `Sistem / Terang / Gelap` di **Setelan → Tampilan** (ikon bulan/matahari cepat ada di layar Login dan Tambah Kotak).
 6. **Uji Mode Offline, Deteksi Offline Otomatis, & Unpair**:
    - Matikan hotspot/WiFi router → ESP32 menampilkan `offline` di OLED, status harian tetap tersimpan di flash (`s0`–`s2`), alarm jam berikutnya tetap berbunyi normal, dan jika dosis diminum saat offline, riwayat disimpan di antrean flash 3 slot (`rqP0..2`) lalu otomatis terkirim ke Firebase begitu WiFi kembali menyala. Di HP, badge kotak otomatis berubah ke **Offline** setelah `> 90 detik` tanpa detak jantung `lastSeen`.
-   - Untuk melepas pairing: pilih **Setelan → Lepas Kotak Ini** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (seluruh LED & buzzer langsung mati total di layar `PAIRING KOTAK`, dan aplikasi di HP otomatis kembali ke layar Tambah Kotak).
+   - Untuk melepas pairing: pilih **Setelan → Lepas pairing kotak** di HP, atau tahan **push button GPIO 12 selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas (seluruh LED & buzzer langsung mati total di layar `PAIRING KOTAK`, dan aplikasi di HP otomatis kembali ke layar Tambah Kotak).
 
 ---
 
@@ -202,5 +203,5 @@ Jika tidak ingin menginstall Node/CLI:
 | OLED gelap atau Serial Monitor: `OLED tidak terdeteksi` | Kabel SDA/SCL terbalik atau bukan ke GPIO 21/22 | Cek `SDA -> GPIO 21`, `SCL -> GPIO 22`, `VCC -> 3V3`, `GND -> GND`. |
 | Sensor MC-38 selalu terbaca terbuka atau tertutup terus (terbalik) | Tipe modul reed switch berbeda (NO vs NC) | Di [`MediMind.ino`](../firmware/MediMind/MediMind.ino) fungsi `cekSemua()`, ubah `== HIGH` menjadi `== LOW` jika tipe sensor Anda NO. |
 | ESP32 gagal boot/upload saat tombol terhubung | Pin `GPIO 12` tertarik ke `HIGH` saat booting | Pastikan push button hanya menghubungkan `GPIO 12` ke `GND` (tanpa resistor pull-up ke `3V3`) dan jangan ditekan saat menyalakan/upload. |
-| Alat masih ter-pair setelah aplikasi di HP dihapus | Data `owner` masih tersimpan di Firebase RTDB | Login kembali lalu **Setelan → Lepas Kotak Ini**, atau tahan **push button (GPIO 12) selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas. |
+| Alat masih ter-pair setelah aplikasi di HP dihapus | Data `owner` masih tersimpan di Firebase RTDB | Login kembali lalu **Setelan → Lepas pairing kotak**, atau tahan **push button (GPIO 12) selama 3–7 detik** hingga OLED menulis `LEPAS SEKARANG -> UNPAIR KOTAK` lalu lepas. |
 | Ingin mengganti jaringan WiFi yang tersimpan di ESP32 | Kredensial WiFi lama tersimpan di flash | Tekan dan **tahan push button (GPIO 12) selama ≥ 8 detik** sampai OLED menulis `Reset WiFi...`, lalu sambung ulang ke hotspot `MediMind-Setup`. |
