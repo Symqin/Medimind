@@ -202,8 +202,8 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 | Pemeriksaan | Hasil |
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
-| `flutter test` | 18/18 unit & widget test lulus (`app_controller_test.dart`, `models_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
-| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.526 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
+| `flutter test` | 19/19 unit & widget test lulus (`app_controller_test.dart`, `models_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
+| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.606 bytes (93%)` flash, `54.508 bytes (16%)` RAM |
 | `flutter build apk --release` | Sukses — `app-release.apk` (`52.6 MB`, Android minSdk 24 / Android 7.0+) |
 | `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin baca/tulis ESP32 pada `users/$uid/riwayat`) |
 

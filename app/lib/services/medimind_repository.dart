@@ -422,59 +422,14 @@ class FirebaseMediMindRepository implements MediMindRepository {
   @override
   Future<void> updateJadwal(String idKotak, JadwalHarian jadwal) async {
     final cleanId = idKotak.trim().toUpperCase();
-    JadwalHarian? oldJadwal;
-    final oldSnap = await _db.ref('devices/$cleanId/jadwal').get();
-    if (oldSnap.exists && oldSnap.value is Map<Object?, Object?>) {
-      oldJadwal = JadwalHarian.fromMap(
-        oldSnap.value as Map<Object?, Object?>,
-      );
-    }
-
-    final changedSekat = <Sekat>{};
-    for (final sekat in Sekat.values) {
-      if (oldJadwal == null || oldJadwal[sekat] != jadwal[sekat]) {
-        changedSekat.add(sekat);
-      }
-    }
-
+    // Aplikasi hanya menulis jadwal. Kotak yang menerapkan aturan perubahan jadwal (reset status,
+    // hapus riwayat hari ini, atau berlaku besok) saat jadwal diterima, dengan jam RTC-nya sendiri.
+    // Jika aplikasi ikut menulis status/riwayat, keputusan keduanya bisa berbeda (kotak offline,
+    // jam HP berbeda) dan status hari ini bisa tertimpa status kemarin.
     await _db.ref('devices/$cleanId/jadwal').set(jadwal.toMap());
     final user = _auth.currentUser;
     if (user != null) {
       await _db.ref('users/${user.uid}/jadwal').set(jadwal.toMap());
-    }
-
-    if (changedSekat.isEmpty) return;
-
-    // Aturan sama dengan firmware: jam baru yang berlaku hari ini me-reset status dan menghapus
-    // riwayat hari ini sekat itu; jam yang sudah lewat berlaku besok dan catatan hari ini tetap.
-    final now = DateTime.now();
-    final hariIni = formatTanggalKey(now);
-    final statusSnap = await _db.ref('devices/$cleanId/status').get();
-    final rawStatus = statusSnap.value is Map<Object?, Object?>
-        ? statusSnap.value as Map<Object?, Object?>
-        : null;
-    final statusHariIni = rawStatus?['tanggal']?.toString() == hariIni
-        ? StatusHarian.fromMap(rawStatus)
-        : StatusHarian.initial();
-    final reset = changedSekat
-        .where((s) => sekatDiResetSaatJadwalBerubah(statusHariIni[s], jadwal[s], now))
-        .toList();
-    if (reset.isEmpty) return;
-
-    final deviceUpdates = <String, Object?>{'status/tanggal': hariIni};
-    for (final sekat in reset) {
-      deviceUpdates['status/${sekat.key}'] = StatusSekat.menunggu.label;
-      if (statusHariIni[sekat] == StatusSekat.waktunyaMinum) {
-        deviceUpdates['muteBuzzer'] = false;
-      }
-    }
-    await _db.ref('devices/$cleanId').update(deviceUpdates);
-
-    final hapus = reset.where((s) => jadwalBerlakuHariIni(jadwal[s], now));
-    if (user != null && hapus.isNotEmpty) {
-      await _db.ref('users/${user.uid}/riwayat').update({
-        for (final sekat in hapus) '${hariIni}_${sekat.key}': null,
-      });
     }
   }
 

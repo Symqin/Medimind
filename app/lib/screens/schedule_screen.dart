@@ -84,9 +84,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final ok = await widget.controller.updateJadwal(_jadwal);
     if (!mounted) return;
     if (ok) setState(() => _dirty = false);
+    final offline = !(widget.controller.device?.isOnlineSekarang() ?? false);
     final String pesan;
     if (!ok) {
       pesan = widget.controller.errorMessage ?? 'Jadwal gagal disimpan. Coba lagi.';
+    } else if (offline) {
+      pesan = 'Jadwal tersimpan. Kotak sedang offline, jadwal baru diterapkan saat kotak online lagi.';
     } else if (dihapus.isNotEmpty) {
       pesan = 'Jadwal tersimpan. Catatan hari ini untuk ${gabung(dihapus)} dihapus dan dihitung ulang dengan jam baru.';
     } else if (lewat.isNotEmpty) {
@@ -229,8 +232,9 @@ class _JadwalRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final mm = context.mm;
     final m = menitDariJam(jam);
+    // Jendela minum tidak melewati tengah malam (sama dengan firmware): dipotong di 00:00.
     String fmt(int menit) {
-      final v = (menit % 1440 + 1440) % 1440;
+      final v = menit.clamp(0, 1440) % 1440;
       return formatJamMenit(v ~/ 60, v % 60);
     }
 

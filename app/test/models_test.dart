@@ -63,4 +63,17 @@ void main() {
     expect(sekatDiResetSaatJadwalBerubah(StatusSekat.tepatWaktu, '08:45', now), isFalse);
     expect(sekatDiResetSaatJadwalBerubah(StatusSekat.waktunyaMinum, '08:45', now), isTrue);
   });
+
+  test('Status dari tanggal lain dianggap Menunggu', () {
+    final kemarin = PerangkatMediMind.fromMap('MM-A1B2C3', {
+      'status': {'tanggal': '2000-01-01', 'pagi': 'Tepat waktu', 'siang': 'Terlewat'},
+    });
+    expect(kemarin.status[Sekat.pagi], StatusSekat.menunggu);
+    expect(kemarin.status[Sekat.siang], StatusSekat.menunggu);
+
+    final hariIni = PerangkatMediMind.fromMap('MM-A1B2C3', {
+      'status': {'tanggal': formatTanggalKey(DateTime.now()), 'pagi': 'Tepat waktu'},
+    });
+    expect(hariIni.status[Sekat.pagi], StatusSekat.tepatWaktu);
+  });
 }

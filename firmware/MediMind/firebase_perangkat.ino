@@ -147,6 +147,7 @@ void terapkanJadwalDariServer(int i, const String& nilai, bool resetStatus) {
       } else if (status[i] == MENUNGGU || status[i] == ALARM) {
         ubahStatus(i, MENUNGGU);
       }
+      if (!statusAwalTersinkron) jadwalDiubahSaatSinkron[i] = true;
     }
     tandaiJikaJendelaLewat(i);
     Serial.printf("Jadwal %s diperbarui dari Firebase = %s (reset=%d)\n",
@@ -222,7 +223,9 @@ void streamJadwalCallback(AsyncResult &aResult) {
   Serial.printf("Stream jadwal [%s] = %s\n", path.c_str(), payload.c_str());
 
   if (path == "/") {
-    bool adalahPerubahanLangsung = sudahPairing && streamJadwalPertamaSelesai;
+    // Jadwal yang diubah saat kotak mati/offline juga diterapkan dengan aturan yang sama.
+    // Jika jadwal di flash sama dengan server, terapkanJadwalDariServer tidak mengubah apa pun.
+    bool adalahPerubahanLangsung = sudahPairing;
     streamJadwalPertamaSelesai = true;
     for (int i = 0; i < 3; i++) {
       String jam = ekstrakNilaiJson(payload, KUNCI_DB[i]);

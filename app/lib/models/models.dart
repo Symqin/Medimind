@@ -268,11 +268,7 @@ class PerangkatMediMind {
             ? raw['jadwal'] as Map<Object?, Object?>
             : null,
       ),
-      status: StatusHarian.fromMap(
-        raw['status'] is Map<Object?, Object?>
-            ? raw['status'] as Map<Object?, Object?>
-            : null,
-      ),
+      status: _statusHariIni(raw['status']),
       riwayat: List.unmodifiable(uniqueRiwayat),
       muteBuzzer: raw['muteBuzzer'] == true,
     );
@@ -357,16 +353,6 @@ class ProfilPengguna {
       deviceIds.isNotEmpty ? deviceIds.first : null;
 }
 
-/// True jika jendela minum hari ini untuk jam "HH:MM" (jadwal + 30 menit) sudah lewat.
-bool jendelaMinumLewat(String hhMm, DateTime sekarang) {
-  final parts = hhMm.split(':');
-  if (parts.length != 2) return false;
-  final jadwalMenit =
-      (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
-  final kiniMenit = sekarang.hour * 60 + sekarang.minute;
-  return kiniMenit - jadwalMenit >= 30;
-}
-
 /// True jika jam "HH:MM" sudah lewat dari jam sekarang (menit sebelumnya).
 bool jamSudahLewat(String hhMm, DateTime sekarang) {
   final parts = hhMm.split(':');
@@ -391,3 +377,17 @@ bool jadwalBerlakuHariIni(String jamBaru, DateTime sekarang) =>
 /// sekat itu belum punya hasil hari ini.
 bool sekatDiResetSaatJadwalBerubah(StatusSekat status, String jamBaru, DateTime sekarang) =>
     jadwalBerlakuHariIni(jamBaru, sekarang) || !sudahTercatatHariIni(status);
+
+/// Status dari Firebase hanya dipakai jika tanggalnya hari ini. Status bertanggal lain (kotak
+/// mati/offline melewati 00:00) bukan status hari ini, jadi dianggap `Menunggu`.
+StatusHarian _statusHariIni(Object? raw, {DateTime? sekarang}) {
+  if (raw is! Map<Object?, Object?>) return StatusHarian.fromMap(null);
+  final tanggal = raw['tanggal']?.toString();
+  if (tanggal != null && tanggal.isNotEmpty) {
+    final n = sekarang ?? DateTime.now();
+    final hariIni = '${n.year.toString().padLeft(4, '0')}-'
+        '${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+    if (tanggal != hariIni) return StatusHarian.initial();
+  }
+  return StatusHarian.fromMap(raw);
+}

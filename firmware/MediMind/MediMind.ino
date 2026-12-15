@@ -98,6 +98,9 @@ bool     terbukaTadi[3]  = {false, false, false};
 // true = jendela minum hari ini sudah lewat saat jadwal diubah / kotak baru dipairing,
 // jadi sekat ini tidak dihitung "Terlewat" hari ini (direset tiap 00:00)
 bool     lewatiHariIni[3] = {false, false, false};
+// true = jadwal sekat ini diubah sebelum pemulihan status saat boot selesai; pemulihan dari
+// Firebase tidak boleh menimpa hasil penerapan jadwal baru tersebut.
+bool     jadwalDiubahSaatSinkron[3] = {false, false, false};
 int      hariTerakhir    = -1;
 bool     buzzerDiam      = false;
 

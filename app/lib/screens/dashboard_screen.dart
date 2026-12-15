@@ -424,8 +424,9 @@ class _DoseRow extends StatelessWidget {
   String _detail() {
     final jam = device.jadwal[sekat];
     final m = menitDariJam(jam);
+    // Jendela minum tidak melewati tengah malam (sama dengan firmware): dipotong di 00:00.
     String fmt(int menit) {
-      final v = (menit % 1440 + 1440) % 1440;
+      final v = menit.clamp(0, 1440) % 1440;
       return formatJamMenit(v ~/ 60, v % 60);
     }
 
@@ -434,8 +435,9 @@ class _DoseRow extends StatelessWidget {
         if (device.berlakuBesok(sekat)) {
           return 'Jadwal baru · alarm pertama besok $jam';
         }
-        if (jendelaMinumLewat(jam, DateTime.now())) {
-          return 'Menunggu kabar dari kotak';
+        // Jam sudah lewat tapi kotak offline: status belum bisa dipastikan.
+        if (jamSudahLewat(jam, DateTime.now())) {
+          return 'Kotak offline · status belum diperbarui';
         }
         return 'Boleh diminum mulai ${fmt(m - 30)}';
       case StatusSekat.waktunyaMinum:

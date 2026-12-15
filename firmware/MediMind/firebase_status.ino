@@ -87,6 +87,7 @@ void selesaikanPemulihanStatus() {
   baruMasukPemilik = false;
   statusPulihDariFlash = true;
   statusAwalTersinkron = true;
+  for (int i = 0; i < 3; i++) jadwalDiubahSaatSinkron[i] = false;
   if (perluKirimStatusSetelahPulih) {
     perluKirimStatusSetelahPulih = false;
     kirimSemuaStatus();
@@ -136,7 +137,7 @@ void pulihkanRiwayatCallback(AsyncResult &aResult) {
       dariRiw = TERLEWAT;
       ketemu = true;
     }
-    if (ketemu && status[slot] != dariRiw) {
+    if (ketemu && !jadwalDiubahSaatSinkron[slot] && status[slot] != dariRiw) {
       status[slot] = dariRiw;
       simpanStatusPref(slot);
       perluKirimStatusSetelahPulih = true;
@@ -166,6 +167,11 @@ void pulihkanStatusCallback(AsyncResult &aResult) {
   if (waktuValid(now) && tglServer == tglKini) {
     pref.putLong("stTgl", kodeTanggal(now));
     for (int i = 0; i < 3; i++) {
+      // Jadwal sekat ini baru diterapkan: status lokal yang benar, kirim ke server.
+      if (jadwalDiubahSaatSinkron[i]) {
+        perluKirimStatusSetelahPulih = true;
+        continue;
+      }
       Status srv = statusDariTeks(ekstrakNilaiJson(payload, KUNCI_DB[i]));
       bool lokalSelesai = statusSudahSelesai(status[i]);
       bool srvSelesai = statusSudahSelesai(srv);
