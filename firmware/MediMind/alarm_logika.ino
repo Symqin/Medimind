@@ -59,8 +59,7 @@ void cekSemua() {
     }
     setBuzzerDiam(false);
     menungguResetMute = false;
-    kirimSemuaStatus();
-    kirimMuteKeServer(false);
+    kirimStatusDanMute(0, false);
   }
 
   for (int i = 0; i < 3; i++) {

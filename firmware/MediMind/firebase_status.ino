@@ -39,11 +39,10 @@ bool menungguSinkronBoot() {
 }
 
 void kirimStatus(int i) {
-  if (!firebaseSiap()) return;
-  DateTime now = sekarang();
-  String json = String("{\"tanggal\":\"") + formatTanggal(now) +
-                "\",\"" + KUNCI_DB[i] + "\":\"" + TEKS_DB[status[i]] + "\"}";
-  dbUpdate(pathPerangkat() + "/status", json, hasilAksiCallback, "setStatus");
+  (void)i;
+  // Selalu kirim seluruh 3 sekat + tanggal agar status sisa hari kemarin
+  // tidak pernah ikut terbaca sebagai status tanggal hari ini.
+  kirimSemuaStatus();
 }
 
 void kirimStatusDanMute(int i, bool muteVal) {
@@ -142,6 +141,13 @@ void pulihkanRiwayatCallback(AsyncResult &aResult) {
       simpanStatusPref(slot);
       perluKirimStatusSetelahPulih = true;
       Serial.printf("[%s] dipulihkan dari riwayat akun -> %s\n", NAMA[slot], TEKS_DB[dariRiw]);
+    } else if (!ketemu && !jadwalDiubahSaatSinkron[slot] &&
+               !adaRiwayatTertunda[slot] && statusSudahSelesai(status[slot])) {
+      // Status selesai tanpa entri riwayat hari ini (mis. sisa hari kemarin) -> bersihkan ke Menunggu.
+      status[slot] = MENUNGGU;
+      simpanStatusPref(slot);
+      perluKirimStatusSetelahPulih = true;
+      Serial.printf("[%s] riwayat hari ini kosong, reset status -> Menunggu\n", NAMA[slot]);
     }
   }
   pulihkanRiwayatHariIni(slot + 1);
