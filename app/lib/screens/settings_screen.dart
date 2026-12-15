@@ -125,21 +125,27 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 14),
               SegmentedButton<ThemeMode>(
                 showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  ),
+                  textStyle: WidgetStatePropertyAll(
+                    text.labelMedium?.copyWith(fontSize: 13),
+                  ),
+                ),
                 segments: const [
                   ButtonSegment(
                     value: ThemeMode.system,
-                    icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                    label: Text('Sistem'),
+                    label: Text('Sistem', maxLines: 1, softWrap: false),
                   ),
                   ButtonSegment(
                     value: ThemeMode.light,
-                    icon: Icon(Icons.light_mode_rounded, size: 18),
-                    label: Text('Terang'),
+                    label: Text('Terang', maxLines: 1, softWrap: false),
                   ),
                   ButtonSegment(
                     value: ThemeMode.dark,
-                    icon: Icon(Icons.dark_mode_rounded, size: 18),
-                    label: Text('Gelap'),
+                    label: Text('Gelap', maxLines: 1, softWrap: false),
                   ),
                 ],
                 selected: {themeController.mode},

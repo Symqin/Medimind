@@ -58,7 +58,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
-              _Header(controller: controller, now: now),
+              _Header(
+              controller: controller,
+              themeController: widget.themeController,
+              now: now,
+            ),
               const SizedBox(height: 20),
               ?belumSiap,
             ],
@@ -79,7 +83,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
-            _Header(controller: controller, now: now),
+            _Header(
+              controller: controller,
+              themeController: widget.themeController,
+              now: now,
+            ),
             const SizedBox(height: 20),
             _TodayCard(controller: controller, device: device, now: now),
             const SectionTitle('Dosis hari ini'),
@@ -110,14 +118,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.controller, required this.now});
+  const _Header({
+    required this.controller,
+    required this.themeController,
+    required this.now,
+  });
 
   final AppController controller;
+  final ThemeController themeController;
   final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
     final nama = (controller.user?.nama ?? '').trim();
     final sapaan = nama.isEmpty ? 'Halo' : 'Halo, $nama';
 
@@ -142,7 +156,7 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        if (controller.isDemoMode)
+        if (controller.isDemoMode) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
@@ -151,6 +165,17 @@ class _Header extends StatelessWidget {
             ),
             child: Text('Mode demo', style: text.labelMedium),
           ),
+          const SizedBox(width: 4),
+        ],
+        IconButton(
+          tooltip: 'Ubah tema terang/gelap',
+          onPressed: () => themeController.toggle(theme.brightness),
+          icon: Icon(
+            theme.brightness == Brightness.dark
+                ? Icons.light_mode_rounded
+                : Icons.dark_mode_rounded,
+          ),
+        ),
       ],
     );
   }
