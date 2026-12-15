@@ -42,11 +42,20 @@ void cekSemua() {
 
   // Ganti hari (00:00 WIB): semua sekat kembali Menunggu
   if (now.day() != hariTerakhir) {
+    // Alarm yang belum dibuka saat lewat 00:00 (jadwal di atas 23:30) dicatat terlewat untuk kemarin
+    DateTime kemarin = now - TimeSpan(1, 0, 0, 0);
+    for (int i = 0; i < 3; i++) {
+      if (status[i] == ALARM) {
+        Serial.printf("[%s] alarm terpotong pukul 00:00 -> %s (kemarin)\n", NAMA[i], TEKS_DB[TERLEWAT]);
+        kirimRiwayat(i, "terlewat", String("-"), 0, false, kemarin);
+      }
+    }
     hariTerakhir = now.day();
     pref.putLong("stTgl", kodeTanggal(now));
     for (int i = 0; i < 3; i++) {
       status[i] = MENUNGGU;
       simpanStatusPref(i);
+      setLewati(i, false);
     }
     setBuzzerDiam(false);
     menungguResetMute = false;
@@ -69,7 +78,7 @@ void cekSemua() {
       case MENUNGGU:
         if (baruDibuka && selisihDetik >= -BATAS_AWAL && selisihDetik < 0) {
           ubahStatus(i, TEPAT);
-          kirimRiwayat(i, "tepat", String(jamBuf), selisihMenit, true);
+          kirimRiwayat(i, "tepat", String(jamBuf), selisihMenit, true, now);
         } else if (selisihDetik >= 0 && selisihDetik < BATAS_TERLEWAT) {
           status[i] = ALARM;
           simpanStatusPref(i);
@@ -78,6 +87,10 @@ void cekSemua() {
           tMute = millis();
           Serial.printf("[%s] status -> %s\n", NAMA[i], TEKS_DB[ALARM]);
           kirimStatusDanMute(i, false);
+        } else if (selisihDetik >= BATAS_TERLEWAT && !lewatiHariIni[i]) {
+          // Jendela minum lewat tanpa alarm (mis. kotak mati/listrik padam saat jam minum)
+          ubahStatus(i, TERLEWAT);
+          kirimRiwayat(i, "terlewat", String("-"), 0, false, now);
         }
         break;
 
@@ -94,7 +107,7 @@ void cekSemua() {
           } else {
             kirimStatus(i);
           }
-          kirimRiwayat(i, tepat ? "tepat" : "terlambat", String(jamBuf), selisihMenit, true);
+          kirimRiwayat(i, tepat ? "tepat" : "terlambat", String(jamBuf), selisihMenit, true, now);
         } else if (selisihDetik >= BATAS_TERLEWAT || selisihDetik < 0) {
           status[i] = TERLEWAT;
           simpanStatusPref(i);
@@ -106,7 +119,7 @@ void cekSemua() {
           } else {
             kirimStatus(i);
           }
-          kirimRiwayat(i, "terlewat", String("-"), 0, false);
+          kirimRiwayat(i, "terlewat", String("-"), 0, false, now);
         }
         break;
 

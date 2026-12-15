@@ -134,7 +134,7 @@ Board target: **ESP32 Dev Module** (suplai USB `5V 2A`).
 | `Waktunya minum` | `MINUM!` | Jadwal tiba (`0 .. < 30 menit`); LED sekat berkedip & buzzer berbunyi |
 | `Tepat waktu` | `tepat` | Sekat dibuka `<= 30 menit` sebelum jadwal atau `<= 10 menit` setelah jadwal |
 | `Terlambat` | `telat` | Sekat dibuka `> 10 menit` hingga `< 30 menit` setelah jadwal |
-| `Terlewat` | `lewat` | Sekat tidak dibuka sampai `>= 30 menit` setelah jadwal |
+| `Terlewat` | `lewat` | Sekat tidak dibuka sampai `>= 30 menit` setelah jadwal, termasuk saat kotak mati selama jam minum (kecuali sekat yang jadwalnya baru diubah atau kotak baru dipairing setelah jendela lewat) |
 
 ---
 
@@ -144,6 +144,7 @@ Board target: **ESP32 Dev Module** (suplai USB `5V 2A`).
 devices/{idKotak}                  // contoh: "MM-A1B2C3"
   owner:      "uid_pemilik" | null // null jika belum/sudah di-unpair
   pairCode:   "482915"             // 6 digit dari OLED; dihapus saat pairing berhasil
+  claimCode:  "482915"             // kode yang diketik saat klaim, dicek Security Rules lalu dihapus
   online:     true | false
   lastSeen:   1797068705           // unix timestamp UTC (detik); Offline otomatis jika > 90 dtk
   muteBuzzer: false | true         // sinkron 2 arah (HP <-> tombol fisik ESP32)
@@ -202,7 +203,7 @@ Ikuti panduan lengkap pada [`docs/PANDUAN_SETUP.md`](docs/PANDUAN_SETUP.md), ata
 |---|---|
 | `flutter analyze` | `No issues found!` (0 warning, 0 error) |
 | `flutter test` | 9/9 unit & widget test lulus (`app_controller_test.dart`, `statistics_calculator_test.dart`, & `widget_test.dart`) |
-| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.230.706 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
+| `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/MediMind` | Sukses — `1.231.438 bytes (93%)` flash, `54.500 bytes (16%)` RAM |
 | `flutter build apk --release` | Sukses — `app-release.apk` (`53.1 MB`, Android minSdk 24 / Android 7.0+) |
 | `firebase deploy --only database` | Security Rules aktif pada proyek Firebase (termasuk izin baca/tulis ESP32 pada `users/$uid/riwayat`) |
 

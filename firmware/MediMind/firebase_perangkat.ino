@@ -10,7 +10,7 @@ void kirimHeartbeat() {
 
 void kirimInfoPairing() {
   if (!firebaseSiap()) return;
-  String json = String("{\"pairCode\":\"") + kodePairing + "\"}";
+  String json = String("{\"claimCode\":null,\"pairCode\":\"") + kodePairing + "\"}";
   dbUpdate(pathPerangkat(), json, hasilAksiCallback, "pairInfo");
 }
 
@@ -22,7 +22,7 @@ void cekOwner() {
 
 void kirimUnpairKeServer() {
   if (!firebaseSiap()) return;
-  String json = String("{\"owner\":null,\"pairCode\":\"") + kodePairing + "\"}";
+  String json = String("{\"owner\":null,\"claimCode\":null,\"pairCode\":\"") + kodePairing + "\"}";
   dbUpdate(pathPerangkat(), json, unpairCallback, "unpairAlat");
 }
 
@@ -43,6 +43,7 @@ void resetStatusLokalUntukUnpair() {
   for (int i = 0; i < 3; i++) {
     status[i] = MENUNGGU;
     simpanStatusPref(i);
+    setLewati(i, false);
     bersihkanSlotRiwayat(i);
     digitalWrite(PIN_LED[i], LOW);
   }
@@ -136,6 +137,7 @@ void terapkanJadwalDariServer(int i, const String& nilai, bool resetStatus) {
       ubahStatus(i, MENUNGGU);
       hapusRiwayatHariIni(i);
     }
+    tandaiJikaJendelaLewat(i);
     Serial.printf("Jadwal %s diperbarui dari Firebase = %s (reset=%d)\n",
                   NAMA[i], formatJam(baru).c_str(), resetStatus ? 1 : 0);
   }
@@ -180,6 +182,9 @@ void cekOwnerCallback(AsyncResult &aResult) {
       pref.putString("ownerUid", ownerUid);
       sudahPairing = true;
       baruMasukPemilik = true;
+      for (int i = 0; i < 3; i++) {
+        tandaiJikaJendelaLewat(i);
+      }
       Serial.printf("Kotak berhasil terhubung ke owner: %s\n", val.c_str());
     }
     if (gantiPemilik || !statusAwalTersinkron) {

@@ -82,6 +82,7 @@ const char* NAMA[3]       = {"PAGI", "SIANG", "MALAM"};
 const char* KUNCI_DB[3]   = {"pagi", "siang", "malam"};
 const char* KUNCI_PREF[3]    = {"j0", "j1", "j2"};
 const char* KUNCI_STAT[3]    = {"s0", "s1", "s2"};
+const char* KUNCI_LEWATI[3]  = {"l0", "l1", "l2"};
 const char* KUNCI_RQ_PATH[3] = {"rqP0", "rqP1", "rqP2"};
 const char* KUNCI_RQ_BODY[3] = {"rqB0", "rqB1", "rqB2"};
 
@@ -94,6 +95,9 @@ const char* TEKS_OLED[] = {"tunggu", "MINUM!", "tepat", "telat", "lewat"};
 long     jadwal[3]       = {7L * 3600, 12L * 3600, 19L * 3600};
 Status   status[3]       = {MENUNGGU, MENUNGGU, MENUNGGU};
 bool     terbukaTadi[3]  = {false, false, false};
+// true = jendela minum hari ini sudah lewat saat jadwal diubah / kotak baru dipairing,
+// jadi sekat ini tidak dihitung "Terlewat" hari ini (direset tiap 00:00)
+bool     lewatiHariIni[3] = {false, false, false};
 int      hariTerakhir    = -1;
 bool     buzzerDiam      = false;
 

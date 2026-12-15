@@ -56,6 +56,23 @@ void simpanStatusPref(int i) {
   pref.putUChar(KUNCI_STAT[i], (uint8_t)status[i]);
 }
 
+void setLewati(int i, bool nilai) {
+  lewatiHariIni[i] = nilai;
+  pref.putBool(KUNCI_LEWATI[i], nilai);
+}
+
+// Dipanggil saat jadwal berubah atau kotak baru dipairing: jika jendela minum hari ini
+// (jadwal + 30 menit) sudah lewat, sekat ini tidak dihitung "Terlewat" hari ini.
+void tandaiJikaJendelaLewat(int i) {
+  setLewati(i, false);
+  DateTime now = sekarang();
+  if (!waktuValid(now) || !waktuTerpercaya()) return;
+  if (detikDari(now) - jadwal[i] >= BATAS_TERLEWAT) {
+    setLewati(i, true);
+    Serial.printf("[%s] jendela minum hari ini sudah lewat, tidak dihitung terlewat\n", NAMA[i]);
+  }
+}
+
 void muatStatusHariIni() {
   DateTime now = sekarang();
   if (!waktuValid(now) || !waktuTerpercaya()) {
@@ -70,6 +87,7 @@ void muatStatusHariIni() {
     for (int i = 0; i < 3; i++) {
       uint8_t raw = pref.getUChar(KUNCI_STAT[i], (uint8_t)MENUNGGU);
       status[i] = (raw <= (uint8_t)TERLEWAT) ? (Status)raw : MENUNGGU;
+      lewatiHariIni[i] = pref.getBool(KUNCI_LEWATI[i], false);
     }
     buzzerDiam = pref.getBool("bzDiam", false);
     statusPulihDariFlash = true;
@@ -78,6 +96,7 @@ void muatStatusHariIni() {
     for (int i = 0; i < 3; i++) {
       status[i] = MENUNGGU;
       simpanStatusPref(i);
+      setLewati(i, false);
     }
     setBuzzerDiam(false);
     statusPulihDariFlash = false;

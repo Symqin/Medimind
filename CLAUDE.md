@@ -53,18 +53,26 @@ docs/                             # proposal, dokumen rancangan teknis, gambar t
 | `Waktunya minum` | jam minum tiba sampai 30 menit setelahnya; LED berkedip + buzzer |
 | `Tepat waktu` | dibuka ≤ 10 menit setelah jadwal, atau ≤ 30 menit sebelum jadwal |
 | `Terlambat` | dibuka 10–30 menit setelah jadwal |
-| `Terlewat` | tidak dibuka sampai 30 menit setelah jadwal |
+| `Terlewat` | tidak dibuka sampai 30 menit setelah jadwal (termasuk jika kotak mati saat jam minum) |
 
 Konstanta firmware: `BATAS_AWAL = 1800`, `BATAS_TEPAT = 600`, `BATAS_TERLEWAT = 1800` (detik).
 Semua status kembali `Menunggu` setiap pukul 00:00 (WIB, UTC+7).
+
+- Kotak mati/listrik padam selama jam minum: saat menyala lagi, sekat yang jendelanya (jadwal + 30 menit)
+  sudah lewat langsung menjadi `Terlewat` dan riwayatnya ditulis.
+- Pengecualian: sekat yang jadwalnya diubah, atau kotak yang baru dipairing, ketika jendela hari ini sudah lewat
+  tidak dihitung `Terlewat` hari itu (flag `lewatiHariIni`, key flash `l0`–`l2`, reset pukul 00:00).
+- Jadwal di atas 23:30: jendela terpotong pukul 00:00; alarm yang belum dibuka dicatat `terlewat` dengan tanggal kemarin.
 
 ## Firmware ESP32
 
 - Board: **ESP32 Dev Module**. Library: `FirebaseClient` (Mobizt), `WiFiManager` (tzapu), `RTClib` (Adafruit),
   `Adafruit SSD1306`, `Adafruit GFX Library`. `Preferences`, `WiFi`, `Wire` bawaan paket ESP32.
 - **Tanpa `delay()` di loop**: semua tugas berjalan dengan timer non-blocking
-  (`cekSemua` 500 ms, LED/buzzer 100 ms, tombol 30 ms, OLED 1 s, koneksi 30 s, sinkron NTP 6 jam).
+  (`cekSemua` 500 ms, LED/buzzer 50 ms, tombol 30 ms, OLED 1 s, koneksi 30 s, sinkron NTP 6 jam).
 - Jadwal disimpan di flash (`Preferences`, key `j0`–`j2`) supaya tetap ada setelah mati listrik.
+  Status harian juga di flash (`s0`–`s2`, tanggal `stTgl`), plus antrean riwayat offline 1 slot per sekat
+  (`rqP0`–`rqP2` / `rqB0`–`rqB2`).
 - WiFi tidak ditulis di kode: saat belum terkonfigurasi, ESP32 membuka hotspot `MediMind-Setup` (WiFiManager).
 - ID kotak dibuat dari chip ID ESP32, format `MM-XXXXXX`. Saat belum punya pemilik, OLED menampilkan ID
   dan kode pairing 6 angka.
@@ -77,22 +85,30 @@ Semua status kembali `Menunggu` setiap pukul 00:00 (WIB, UTC+7).
 ```
 devices/{idKotak}
   owner: uid | null
-  pairCode: "482915"            # dihapus setelah pairing berhasil
+  pairCode: "482915"            # ditulis ESP32 saat belum punya pemilik; dihapus saat pairing berhasil
+  claimCode: "482915"           # kode yang diketik pengguna saat klaim (dicek rules), lalu dihapus
   online: bool
-  lastSeen: unix timestamp
+  lastSeen: unix timestamp (UTC)
   muteBuzzer: bool              # perintah mute buzzer dari HP (di-reset ESP32)
   jadwal:  { pagi: "07:00", siang: "12:00", malam: "19:00" }   # format "HH:MM"
-  status:  { pagi, siang, malam }                               # salah satu teks status di atas
-  riwayat/{pushId}: { sekat, tanggal: "YYYY-MM-DD", jam: "HH:MM", hasil, selisih }
+  status:  { tanggal: "YYYY-MM-DD", pagi, siang, malam }        # salah satu teks status di atas
 users/{uid}
   nama
   devices: { idKotak: true }
+  jadwal:  { pagi, siang, malam }                               # jadwal milik akun, dipakai saat pairing
+  riwayat/{YYYY-MM-DD}_{sekat}: { sekat, tanggal, jam: "HH:MM" | "-", hasil, selisih }   # maks 1 entri/sekat/hari
 ```
 
 - `hasil`: `tepat` | `terlambat` | `terlewat`.
 - `selisih`: menit dari jadwal ke jam dibuka (boleh negatif jika diminum lebih awal); kosong/null untuk `terlewat`.
-- Security rules: hanya `owner` yang boleh membaca/menulis `devices/{id}`; pengguna hanya boleh menulis
-  `users/{uid}` miliknya; klaim kotak hanya boleh jika `owner` masih kosong dan `pairCode` cocok.
+- Riwayat disimpan per akun (bukan per kotak) dan ditulis ESP32 ke `users/{ownerUid}/riwayat`.
+- Security rules (`firebase/database.rules.json`, UID akun perangkat ESP32 di-hardcode):
+  - `devices/{id}`: hanya akun perangkat dan `owner` yang boleh membaca/menulis. Kotak tanpa pemilik **tidak bisa
+    dibaca** pengguna lain, jadi `pairCode` tidak bocor.
+  - Klaim kotak hanya boleh jika `owner` kosong, `pairCode` ada, `claimCode` yang dikirim sama dengan `pairCode`,
+    `owner` diisi uid sendiri, dan `pairCode` dihapus. Aplikasi langsung mencoba klaim; ditolak = ID/kode salah.
+  - `users/{uid}`: hanya pemiliknya; `users/{uid}/riwayat` juga boleh dibaca/ditulis akun perangkat.
+  - Jumlah percobaan kode tidak dibatasi (diterima: alat dipakai sendiri).
 
 ## Aplikasi Flutter
 

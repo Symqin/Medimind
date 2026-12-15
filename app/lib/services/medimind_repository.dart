@@ -206,26 +206,10 @@ class FirebaseMediMindRepository implements MediMindRepository {
     final cleanId = idKotak.trim().toUpperCase();
     final cleanCode = pairCode.trim();
     final deviceRef = _db.ref('devices/$cleanId');
-    final snapshot = await deviceRef.get();
 
-    if (!snapshot.exists || snapshot.value is! Map<Object?, Object?>) {
-      throw const MediMindException(
-        'Kotak tidak ditemukan. Pastikan perangkat sudah menyala dan terhubung WiFi.',
-      );
-    }
-
-    final data = snapshot.value as Map<Object?, Object?>;
-    final owner = data['owner']?.toString();
-    if (owner != null && owner.isNotEmpty) {
-      throw const MediMindException(
-        'Kotak ini sudah terhubung ke akun lain.',
-      );
-    }
-
-    final expectedCode = data['pairCode']?.toString().trim();
-    if (expectedCode == null || expectedCode != cleanCode) {
-      throw const MediMindException('Kode pairing 6 angka tidak sesuai.');
-    }
+    // Kotak yang belum punya pemilik tidak bisa dibaca dari aplikasi.
+    // Kode pairing dicocokkan oleh security rules saat klaim (field claimCode),
+    // jadi aplikasi langsung mencoba klaim dan membaca hasilnya dari izin server.
 
     // Pakai jadwal yang tersimpan pada akun ini (atau default bersih untuk akun baru).
     var jadwalAkun = JadwalHarian.defaultJadwal();
@@ -268,18 +252,34 @@ class FirebaseMediMindRepository implements MediMindRepository {
       });
     }
 
-    await deviceRef.update({
-      'owner': user.uid,
-      'pairCode': null,
-      'jadwal': jadwalAkun.toMap(),
-      'muteBuzzer': false,
-      'status': {
-        'tanggal': hariIni,
-        'pagi': statusAkunHariIni[Sekat.pagi]!.label,
-        'siang': statusAkunHariIni[Sekat.siang]!.label,
-        'malam': statusAkunHariIni[Sekat.malam]!.label,
-      },
-    });
+    try {
+      await deviceRef.update({
+        'owner': user.uid,
+        'pairCode': null,
+        'claimCode': cleanCode,
+        'jadwal': jadwalAkun.toMap(),
+        'muteBuzzer': false,
+        'status': {
+          'tanggal': hariIni,
+          'pagi': statusAkunHariIni[Sekat.pagi]!.label,
+          'siang': statusAkunHariIni[Sekat.siang]!.label,
+          'malam': statusAkunHariIni[Sekat.malam]!.label,
+        },
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' ||
+          e.message?.toLowerCase().contains('permission') == true) {
+        throw const MediMindException(
+          'ID kotak atau kode pairing salah, atau kotak sudah terhubung ke akun lain. '
+          'Pastikan kotak menyala, terhubung WiFi, dan kode sesuai layar OLED.',
+        );
+      }
+      rethrow;
+    }
+    // Kode klaim tidak dibutuhkan lagi setelah pairing berhasil.
+    try {
+      await deviceRef.child('claimCode').remove();
+    } catch (_) {}
     await _db.ref('users/${user.uid}/devices/$cleanId').set(true);
   }
 

@@ -59,7 +59,7 @@ Kotak MediMind (ESP32)  <--->  Firebase (Auth + Realtime Database)  <--->  Aplik
 
 Penjelasan singkat rules:
 - `users/$uid`: hanya pemilik akun (`auth.uid == $uid`) yang boleh baca/tulis profil, daftar kotak, dan `jadwal` pribadinya; khusus sub-node `users/$uid/riwayat`, akun perangkat ESP32 juga diizinkan membaca dan menulis agar log dosis tersimpan terpisah per akun keluarga (`{YYYY-MM-DD}_{sekat}`) dan status harian otomatis pulih saat ESP32 menyala/flash ulang.
-- `devices/$deviceId`: akun perangkat ESP32 dan `owner` kotak boleh baca/tulis; pengguna lain yang sudah login hanya boleh membaca & mengklaim kotak jika `owner` masih kosong dan `pairCode` ada.
+- `devices/$deviceId`: hanya akun perangkat ESP32 dan `owner` kotak yang boleh baca/tulis. Kotak yang belum punya pemilik tidak bisa dibaca akun lain (kode pairing tidak bocor). Klaim hanya diterima jika `owner` masih kosong dan `claimCode` yang dikirim aplikasi sama dengan `pairCode` di database.
 
 ### 1.5 Catat Web API Key
 1. Klik ikon roda gigi di samping *Project Overview* → **Project settings**.

@@ -9,11 +9,12 @@ void bersihkanSlotRiwayat(int i) {
   }
 }
 
-void kirimRiwayat(int i, const char* hasil, const String& jamText, long selisihMenit, bool adaSelisih) {
+// waktu: tanggal riwayat (biasanya sekarang; kemarin untuk alarm yang terpotong pukul 00:00)
+void kirimRiwayat(int i, const char* hasil, const String& jamText, long selisihMenit, bool adaSelisih,
+                  const DateTime& waktu) {
   if (ownerUid.length() == 0) return;
-  DateTime now = sekarang();
-  if (!waktuValid(now)) return;
-  String tgl = formatTanggal(now);
+  if (!waktuValid(waktu)) return;
+  String tgl = formatTanggal(waktu);
   String selisihJson = adaSelisih ? String(selisihMenit) : String("null");
   String payload = String("{\"sekat\":\"") + KUNCI_DB[i] +
                    "\",\"tanggal\":\"" + tgl +
